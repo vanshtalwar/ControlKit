@@ -1,5 +1,3 @@
-import 'rect.dart';
-
 class ScreenInfo {
   final int width;
   final int height;
