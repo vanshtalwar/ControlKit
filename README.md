@@ -1,4 +1,10 @@
 # ControlKit
+
+[![controlkit](https://img.shields.io/badge/powered_by-JanuScaler-b?style=for-the-badge&logo=Januscaler&logoColor=%238884ED&label=Powered%20By&labelColor=white&color=%238884ED)](https://januscaler.com)  
+
+[![pub package](https://img.shields.io/pub/v/controlkit.svg)](https://pub.dev/packages/controlkit)[![Gitter](https://badges.gitter.im/flutter_controlkit/Lobby.svg)](https://gitter.im/flutter_controlkit/Lobby?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
+<img src="images/controlkit.jpg" alt="ControlKit" width="100%" style="object-fit:contain"/>
+
 ControlKit is a Flutter plugin for automation-style input control across Android and desktop platforms. It exposes a single Dart API for:
 
 - pointer gestures such as tap, swipe, drag, fling, and scroll
