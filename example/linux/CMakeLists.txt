@@ -2,6 +2,16 @@
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 
+# When Flutter is installed via Snap, linker resolution of transitive GTK/X11
+# dependencies can fall back to host libraries with incompatible GLIBC symbols.
+# Prefer resolving transitive dependencies from the Snap runtime first.
+if(EXISTS "/snap/flutter/current/usr/lib/x86_64-linux-gnu")
+  add_link_options("-Wl,-rpath-link,/snap/flutter/current/usr/lib/x86_64-linux-gnu")
+endif()
+if(EXISTS "/snap/flutter/current/lib/x86_64-linux-gnu")
+  add_link_options("-Wl,-rpath-link,/snap/flutter/current/lib/x86_64-linux-gnu")
+endif()
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "controlkit_example")

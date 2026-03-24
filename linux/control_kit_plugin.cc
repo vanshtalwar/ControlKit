@@ -3,15 +3,22 @@
 #include <flutter_linux/flutter_linux.h>
 #include <gtk/gtk.h>
 #include <sys/utsname.h>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 #include <thread>
 #include <chrono>
 
+#ifndef CONTROLKIT_HAS_X11
+#define CONTROLKIT_HAS_X11 0
+#endif
+
+#if CONTROLKIT_HAS_X11
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <X11/XF86keysym.h>
 #include <X11/extensions/XTest.h>
+#endif
 
 #define CONTROLKIT_PLUGIN(obj) \
   (G_TYPE_CHECK_INSTANCE_CAST((obj), controlkit_plugin_get_type(), \
@@ -21,11 +28,25 @@ struct _ControlKitPlugin {
   GObject parent_instance;
   FlMethodChannel* method_channel;
   FlEventChannel* event_channel;
+#if CONTROLKIT_HAS_X11
   Display* x_display;
+#else
+  void* x_display;
+#endif
 };
 
 G_DEFINE_TYPE(ControlKitPlugin, controlkit_plugin, g_object_get_type())
 
+FlMethodResponse* get_platform_version() {
+  struct utsname uname_data = {};
+  uname(&uname_data);
+  g_autofree gchar* version =
+      g_strdup_printf("Linux %s", uname_data.version);
+  g_autoptr(FlValue) result = fl_value_new_string(version);
+  return FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+}
+
+#if CONTROLKIT_HAS_X11
 static Display* get_x_display(ControlKitPlugin* self) {
   if (!self->x_display) {
     self->x_display = XOpenDisplay(nullptr);
@@ -203,6 +224,7 @@ static void input_text(ControlKitPlugin* self, const gchar* text) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
 }
+#endif
 
 static double get_double(FlValue* args, const gchar* key, double default_val) {
   if (!args || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return default_val;
@@ -232,9 +254,10 @@ static const gchar* get_string(FlValue* args, const gchar* key) {
 static void controlkit_plugin_handle_method_call(
     ControlKitPlugin* self,
     FlMethodCall* method_call) {
+#if CONTROLKIT_HAS_X11
   g_autoptr(FlMethodResponse) response = nullptr;
   const gchar* method = fl_method_call_get_name(method_call);
-  FlValue* args = fl_method_call_get_arguments(method_call);
+  FlValue* args = fl_method_call_get_args(method_call);
   
   Display* display = get_x_display(self);
   
@@ -529,14 +552,42 @@ static void controlkit_plugin_handle_method_call(
   }
 
   fl_method_call_respond(method_call, response, nullptr);
+#else
+  g_autoptr(FlMethodResponse) response = nullptr;
+  const gchar* method = fl_method_call_get_name(method_call);
+
+  if (strcmp(method, "isServiceRunning") == 0 ||
+      strcmp(method, "isPermissionGranted") == 0) {
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(false)));
+  } else if (strcmp(method, "openAccessibilitySettings") == 0) {
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  } else if (strcmp(method, "getScreenSize") == 0) {
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_null()));
+  } else if (strcmp(method, "getRootInActiveWindow") == 0) {
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_null()));
+  } else if (strcmp(method, "findNodesByText") == 0 ||
+             strcmp(method, "findNodesById") == 0) {
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_list()));
+  } else {
+    response = FL_METHOD_RESPONSE(
+        fl_method_error_response_new(
+            "X11_UNAVAILABLE",
+            "ControlKit Linux desktop actions require X11 development libraries.",
+            nullptr));
+  }
+
+  fl_method_call_respond(method_call, response, nullptr);
+#endif
 }
 
 static void controlkit_plugin_dispose(GObject* object) {
   ControlKitPlugin* self = CONTROLKIT_PLUGIN(object);
+#if CONTROLKIT_HAS_X11
   if (self->x_display) {
     XCloseDisplay(self->x_display);
     self->x_display = nullptr;
   }
+#endif
   g_clear_object(&self->method_channel);
   g_clear_object(&self->event_channel);
   G_OBJECT_CLASS(controlkit_plugin_parent_class)->dispose(object);
@@ -556,20 +607,30 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
   controlkit_plugin_handle_method_call(plugin, method_call);
 }
 
-static FlMethodResponse* listen_cb(FlMethodChannel* channel,
-                                    FlValue* arguments,
-                                    gpointer user_data) {
-  return FL_METHOD_RESPONSE(fl_method_success_response_new(
-      fl_value_new_map_string_string("event", "onServiceConnected")));
+static FlMethodErrorResponse* listen_cb(FlEventChannel* channel,
+                                        FlValue* arguments,
+                                        gpointer user_data) {
+  g_autoptr(FlValue) event = fl_value_new_map();
+  fl_value_set_string_take(event, "event", fl_value_new_string("onServiceConnected"));
+
+  g_autoptr(GError) error = nullptr;
+  if (!fl_event_channel_send(channel, event, nullptr, &error)) {
+    return fl_method_error_response_new(
+        "EVENT_SEND_FAILED",
+        error != nullptr ? error->message : "Failed to send event",
+        nullptr);
+  }
+
+  return nullptr;
 }
 
-static FlMethodResponse* cancel_cb(FlMethodChannel* channel,
-                                    FlValue* arguments,
-                                    gpointer user_data) {
-  return FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_null()));
+static FlMethodErrorResponse* cancel_cb(FlEventChannel* channel,
+                                        FlValue* arguments,
+                                        gpointer user_data) {
+  return nullptr;
 }
 
-void controlkit_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
+void control_kit_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
   ControlKitPlugin* plugin = CONTROLKIT_PLUGIN(
       g_object_new(controlkit_plugin_get_type(), nullptr));
 
@@ -596,4 +657,8 @@ void controlkit_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
                                         g_object_unref);
 
   g_object_unref(plugin);
+}
+
+void controlkit_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
+  control_kit_plugin_register_with_registrar(registrar);
 }

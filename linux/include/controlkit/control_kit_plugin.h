@@ -18,6 +18,9 @@ typedef struct {
 
 FLUTTER_PLUGIN_EXPORT GType controlkit_plugin_get_type();
 
+FLUTTER_PLUGIN_EXPORT void control_kit_plugin_register_with_registrar(
+  FlPluginRegistrar* registrar);
+
 FLUTTER_PLUGIN_EXPORT void controlkit_plugin_register_with_registrar(
     FlPluginRegistrar* registrar);
 

@@ -41,6 +41,15 @@ target_include_directories(${PLUGIN_NAME} INTERFACE
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(X11 QUIET IMPORTED_TARGET x11 xtst)
+if(X11_FOUND)
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE CONTROLKIT_HAS_X11=1)
+  target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::X11)
+else()
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE CONTROLKIT_HAS_X11=0)
+endif()
+
 # List of absolute paths to libraries that should be bundled with the plugin.
 # This list could contain prebuilt libraries, or libraries created by an
 # external build triggered from this build file.
@@ -85,6 +94,12 @@ target_include_directories(${TEST_RUNNER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(${TEST_RUNNER} PRIVATE flutter)
 target_link_libraries(${TEST_RUNNER} PRIVATE PkgConfig::GTK)
 target_link_libraries(${TEST_RUNNER} PRIVATE gtest_main gmock)
+if(X11_FOUND)
+  target_compile_definitions(${TEST_RUNNER} PRIVATE CONTROLKIT_HAS_X11=1)
+  target_link_libraries(${TEST_RUNNER} PRIVATE PkgConfig::X11)
+else()
+  target_compile_definitions(${TEST_RUNNER} PRIVATE CONTROLKIT_HAS_X11=0)
+endif()
 
 # Enable automatic test discovery.
 include(GoogleTest)
