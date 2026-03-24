@@ -4,18 +4,18 @@ All notable changes to this package will be documented in this file.
 
 ## 0.1.0
 
-Initial public release of `commander`.
+Initial public release of `controlkit`.
 
 ### Added
 
-- Added a shared `Commander` API for Android, macOS, Windows, and Linux.
+- Added a shared `ControlKit` API for Android, macOS, Windows, and Linux.
 - Added pointer gesture APIs including `tap`, `doubleTap`, `longPress`, `swipe`, `scroll`, `fling`, `drag`, and `dragAndDrop`.
 - Added multi-touch and multi-finger APIs including `pinch`, `zoom`, `twoFingerSwipe`, `twoFingerTap`, `threeFingerSwipe`, and `fourFingerSwipe`.
 - Added navigation and keyboard APIs including `pressBack`, `pressHome`, `pressRecents`, `pressNotifications`, `pressQuickSettings`, `pressPowerDialog`, `pressEnter`, `pressTab`, `pressEscape`, and `pressDelete`.
 - Added media and desktop shell APIs including `pressVolumeUp`, `pressVolumeDown`, `pressBrightnessUp`, `pressBrightnessDown`, `showWorkspaces`, `switchWorkspaceLeft`, and `switchWorkspaceRight`.
 - Added Android accessibility node APIs including `getRootInActiveWindow`, `clickNodeById`, `clickNodeByText`, `findNodesByText`, and `findNodesById`.
 - Added service and permission helpers including `isPermissionGranted`, `requestPermission`, `openAccessibilitySettings`, `isServiceRunning`, `connectionStream`, and `setConnectionCallback`.
-- Added a full example app that demonstrates the Commander API surface by category, including gestures, scrolling, navigation, text input, media controls, workspace switching, and Android node inspection.
+- Added a full example app that demonstrates the ControlKit API surface by category, including gestures, scrolling, navigation, text input, media controls, workspace switching, and Android node inspection.
 - Added in-depth README documentation covering platform behavior, API expectations, limitations, setup requirements, result semantics, and example usage.
 
 ### Changed
@@ -23,7 +23,7 @@ Initial public release of `commander`.
 - Updated desktop scrolling so `scroll()` and directional scroll helpers behave like wheel or touchpad scrolling instead of drag motion.
 - Expanded desktop workspace support so `threeFingerSwipe` and explicit workspace APIs map to platform-specific workspace and overview actions.
 - Improved the example app so unsupported actions are shown more clearly and platform-specific navigation mappings are explained in the UI.
-- Updated documentation to explain that Commander returns immediate `GestureResult` acknowledgements but does not yet provide real-time per-action completion events.
+- Updated documentation to explain that ControlKit returns immediate `GestureResult` acknowledgements but does not yet provide real-time per-action completion events.
 
 ### Fixed
 

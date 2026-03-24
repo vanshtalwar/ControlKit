@@ -1,4 +1,4 @@
-package com.anomaly.commander
+package com.januscaler.controlkit
 
 import android.content.Context
 import android.util.Log
@@ -9,12 +9,12 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 
-class CommanderPlugin : FlutterPlugin, MethodCallHandler {
+class ControlKitPlugin : FlutterPlugin, MethodCallHandler {
 
     companion object {
-        private const val TAG = "CommanderPlugin"
-        private const val CHANNEL_METHOD = "com.anomaly.commander"
-        private const val CHANNEL_EVENTS = "com.anomaly.commander/events"
+        private const val TAG = "ControlKitPlugin"
+        private const val CHANNEL_METHOD = "com.januscaler.controlkit"
+        private const val CHANNEL_EVENTS = "com.januscaler.controlkit/events"
     }
 
     private lateinit var methodChannel: MethodChannel
@@ -31,25 +31,25 @@ class CommanderPlugin : FlutterPlugin, MethodCallHandler {
         eventChannel.setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                 Log.d(TAG, "EventChannel: listening")
-                CommanderAccessibilityService.methodChannel = methodChannel
-                if (CommanderAccessibilityService.isRunning()) {
+                ControlKitAccessibilityService.methodChannel = methodChannel
+                if (ControlKitAccessibilityService.isRunning()) {
                     events.success(mapOf("event" to "onServiceConnected"))
                 }
             }
 
             override fun onCancel(arguments: Any?) {
                 Log.d(TAG, "EventChannel: cancelled")
-                CommanderAccessibilityService.methodChannel = null
+                ControlKitAccessibilityService.methodChannel = null
             }
         })
 
-        Log.d(TAG, "CommanderPlugin attached")
+        Log.d(TAG, "ControlKitPlugin attached")
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         methodChannel.setMethodCallHandler(null)
-        CommanderAccessibilityService.methodChannel = null
-        Log.d(TAG, "CommanderPlugin detached")
+        ControlKitAccessibilityService.methodChannel = null
+        Log.d(TAG, "ControlKitPlugin detached")
     }
 
     override fun onMethodCall(call: MethodCall, result: Result) {
@@ -57,16 +57,16 @@ class CommanderPlugin : FlutterPlugin, MethodCallHandler {
 
         when (call.method) {
             "isServiceRunning" -> {
-                result.success(CommanderAccessibilityService.isRunning())
+                result.success(ControlKitAccessibilityService.isRunning())
             }
 
             "isPermissionGranted" -> {
-                result.success(CommanderAccessibilityService.isAccessibilityPermissionGranted(appContext))
+                result.success(ControlKitAccessibilityService.isAccessibilityPermissionGranted(appContext))
             }
 
             "openAccessibilitySettings" -> {
                 try {
-                    val intent = CommanderAccessibilityService.getAccessibilitySettingsIntent()
+                    val intent = ControlKitAccessibilityService.getAccessibilitySettingsIntent()
                     appContext.startActivity(intent)
                     result.success(true)
                 } catch (e: Exception) {
@@ -133,7 +133,7 @@ class CommanderPlugin : FlutterPlugin, MethodCallHandler {
     }
 
     private fun executeAction(action: String, arguments: Map<String, Any>, result: Result) {
-        val service = CommanderAccessibilityService.instance
+        val service = ControlKitAccessibilityService.instance
         if (service == null) {
             result.error(
                 "SERVICE_NOT_RUNNING",

@@ -2,37 +2,37 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:commander/commander.dart';
+import 'package:controlkit/controlkit.dart';
 
 void main() {
-  runApp(const CommanderExampleApp());
+  runApp(const ControlKitExampleApp());
 }
 
-class CommanderExampleApp extends StatelessWidget {
-  const CommanderExampleApp({super.key});
+class ControlKitExampleApp extends StatelessWidget {
+  const ControlKitExampleApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Commander Example',
+      title: 'ControlKit Example',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-      home: const CommanderTestPage(),
+      home: const ControlKitTestPage(),
     );
   }
 }
 
-class CommanderTestPage extends StatefulWidget {
-  const CommanderTestPage({super.key});
+class ControlKitTestPage extends StatefulWidget {
+  const ControlKitTestPage({super.key});
 
   @override
-  State<CommanderTestPage> createState() => _CommanderTestPageState();
+  State<ControlKitTestPage> createState() => _ControlKitTestPageState();
 }
 
-class _CommanderTestPageState extends State<CommanderTestPage> {
-  final Commander _controller = Commander.instance;
+class _ControlKitTestPageState extends State<ControlKitTestPage> {
+  final ControlKit _controller = ControlKit.instance;
   ScreenInfo? _screenInfo;
   bool _isLoading = false;
   String _statusMessage = '';
@@ -153,7 +153,7 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
     if (_controller.isDesktop) {
       return 'Desktop demos focus on pointer injection, keyboard shortcuts, workspace switching, and media controls.';
     }
-    return 'This platform is not currently supported by Commander.';
+    return 'This platform is not currently supported by ControlKit.';
   }
 
   bool _supportsNavigationAction(String action) {
@@ -290,7 +290,7 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Commander Test'),
+        title: const Text('ControlKit Demo'),
         backgroundColor: theme.colorScheme.inversePrimary,
         actions: [
           IconButton(
@@ -384,7 +384,7 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
   Widget _buildOverviewSection(ThemeData theme) {
     return _buildSection(theme, 'API Demo Overview', [
       Text(
-        'This example app is organized by Commander API category so developers can see what each method does and trigger it directly.',
+        'This example app is organized by ControlKit API category so developers can see what each method does and trigger it directly.',
         style: theme.textTheme.bodyMedium,
       ),
       const SizedBox(height: 8),
@@ -536,7 +536,7 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
   Widget _buildGestureSection(ThemeData theme) {
     return _buildSection(theme, 'Gestures', [
       Text(
-        'Every button below calls the matching Commander gesture API so you can compare the helper methods with the direct coordinate-based ones.',
+        'Every button below calls the matching ControlKit gesture API so you can compare the helper methods with the direct coordinate-based ones.',
         style: theme.textTheme.bodySmall,
       ),
       const SizedBox(height: 12),
@@ -910,7 +910,7 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
   Widget _buildNavigationSection(ThemeData theme) {
     return _buildSection(theme, 'Navigation Keys', [
       Text(
-        'These demos cover the system navigation, keyboard, workspace, volume, and brightness APIs exposed by Commander.',
+        'These demos cover the system navigation, keyboard, workspace, volume, and brightness APIs exposed by ControlKit.',
         style: theme.textTheme.bodySmall,
       ),
       const SizedBox(height: 12),

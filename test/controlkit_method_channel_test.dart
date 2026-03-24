@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:commander/commander_method_channel.dart';
+import 'package:controlkit/controlkit_method_channel.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  MethodChannelCommander platform = MethodChannelCommander();
-  const MethodChannel channel = MethodChannel('com.anomaly.commander');
+  MethodChannelControlKit platform = MethodChannelControlKit();
+  const MethodChannel channel = MethodChannel('com.januscaler.controlkit');
 
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

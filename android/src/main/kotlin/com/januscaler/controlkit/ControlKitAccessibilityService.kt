@@ -1,4 +1,4 @@
-package com.anomaly.commander
+package com.januscaler.controlkit
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -16,13 +16,13 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import io.flutter.plugin.common.MethodChannel
 
-class CommanderAccessibilityService : AccessibilityService() {
+class ControlKitAccessibilityService : AccessibilityService() {
 
     companion object {
-        private const val TAG = "CommanderAccessibility"
+        private const val TAG = "ControlKitAccessibility"
         
         @Volatile
-        var instance: CommanderAccessibilityService? = null
+        var instance: ControlKitAccessibilityService? = null
             private set
         
         @Volatile
@@ -31,7 +31,7 @@ class CommanderAccessibilityService : AccessibilityService() {
         fun isRunning(): Boolean = instance != null
 
         fun isAccessibilityPermissionGranted(context: Context): Boolean {
-            val expectedServiceName = "${context.packageName}/${CommanderAccessibilityService::class.java.canonicalName}"
+            val expectedServiceName = "${context.packageName}/${ControlKitAccessibilityService::class.java.canonicalName}"
             val enabledServices = Settings.Secure.getString(
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
@@ -50,7 +50,7 @@ class CommanderAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        Log.d(TAG, "CommanderAccessibilityService connected")
+        Log.d(TAG, "ControlKitAccessibilityService connected")
         methodChannel?.invokeMethod("onServiceConnected", null)
     }
 
@@ -68,12 +68,12 @@ class CommanderAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        Log.w(TAG, "CommanderAccessibilityService interrupted")
+        Log.w(TAG, "ControlKitAccessibilityService interrupted")
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        Log.d(TAG, "CommanderAccessibilityService destroyed")
+        Log.d(TAG, "ControlKitAccessibilityService destroyed")
         methodChannel?.invokeMethod("onServiceDisconnected", null)
         instance = null
     }
@@ -517,7 +517,7 @@ class CommanderAccessibilityService : AccessibilityService() {
         }
 
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("commander_input", text)
+        val clip = ClipData.newPlainText("controlkit_input", text)
         clipboard.setPrimaryClip(clip)
 
         val root = rootInActiveWindow ?: run {

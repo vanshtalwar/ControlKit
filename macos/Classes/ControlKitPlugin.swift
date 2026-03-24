@@ -3,7 +3,7 @@ import FlutterMacOS
 import Carbon.HIToolbox
 import ApplicationServices
 
-public class CommanderPlugin: NSObject, FlutterPlugin {
+public class ControlKitPlugin: NSObject, FlutterPlugin {
   private enum MediaKey {
     static let volumeUp: Int32 = 0
     static let volumeDown: Int32 = 1
@@ -21,17 +21,17 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
   
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
-      name: "com.anomaly.commander",
+      name: "com.januscaler.controlkit",
       binaryMessenger: registrar.messenger
     )
     let eventChannel = FlutterEventChannel(
-      name: "com.anomaly.commander/events",
+      name: "com.januscaler.controlkit/events",
       binaryMessenger: registrar.messenger
     )
     
-    let instance = CommanderPlugin()
+    let instance = ControlKitPlugin()
     registrar.addMethodCallDelegate(instance, channel: channel)
-    eventChannel.setStreamHandler(CommanderStreamHandler())
+    eventChannel.setStreamHandler(ControlKitStreamHandler())
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -655,7 +655,7 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
   }
 }
 
-class CommanderStreamHandler: NSObject, FlutterStreamHandler {
+class ControlKitStreamHandler: NSObject, FlutterStreamHandler {
   private var eventSink: FlutterEventSink?
   
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {

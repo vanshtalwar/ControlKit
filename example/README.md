@@ -1,6 +1,6 @@
-# commander_example
+# controlkit_example
 
-Demonstrates how to use the commander plugin.
+Demonstrates how to use the ControlKit plugin.
 
 ## Getting Started
 

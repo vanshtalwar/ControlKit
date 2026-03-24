@@ -8,9 +8,9 @@
 #include <string>
 #include <variant>
 
-#include "commander_plugin.h"
+#include "../control_kit_plugin.h"
 
-namespace commander {
+namespace controlkit {
 namespace test {
 
 namespace {
@@ -22,8 +22,8 @@ using flutter::MethodResultFunctions;
 
 }  // namespace
 
-TEST(CommanderPlugin, GetPlatformVersion) {
-  CommanderPlugin plugin;
+TEST(ControlKitPlugin, GetPlatformVersion) {
+  ControlKitPlugin plugin;
   // Save the reply value from the success callback.
   std::string result_string;
   plugin.HandleMethodCall(
@@ -40,4 +40,4 @@ TEST(CommanderPlugin, GetPlatformVersion) {
 }
 
 }  // namespace test
-}  // namespace commander
+}  // namespace controlkit

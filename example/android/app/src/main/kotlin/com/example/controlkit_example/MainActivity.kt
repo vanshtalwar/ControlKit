@@ -1,4 +1,4 @@
-package com.example.commander_example
+package com.example.controlkit_example
 
 import io.flutter.embedding.android.FlutterActivity
 

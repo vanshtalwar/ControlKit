@@ -1,6 +1,5 @@
-# Commander
-<img src="images/commander.png" alt="Commander" width="400"/>
-Commander is a Flutter plugin for automation-style input control across Android and desktop platforms. It exposes a single Dart API for:
+# ControlKit
+ControlKit is a Flutter plugin for automation-style input control across Android and desktop platforms. It exposes a single Dart API for:
 
 - pointer gestures such as tap, swipe, drag, fling, and scroll
 - keyboard and system navigation actions
@@ -10,9 +9,9 @@ Commander is a Flutter plugin for automation-style input control across Android 
 
 This README is intentionally detailed. It describes what each API does, how the current implementation works on each platform, when an API will not work, and what behavior you should expect before shipping it in a real app.
 
-## What Commander Is
+## What ControlKit Is
 
-Commander is useful when your app needs to:
+ControlKit is useful when your app needs to:
 
 - automate testing or internal tools on device or desktop
 - trigger system-level navigation or shortcut flows
@@ -20,10 +19,10 @@ Commander is useful when your app needs to:
 - build accessibility-assistive utilities
 - inspect and interact with Android accessibility nodes
 
-Commander is not a guaranteed cross-platform abstraction for every OS shell feature. Some APIs map cleanly across platforms, while others intentionally map to the nearest platform-specific behavior.
+ControlKit is not a guaranteed cross-platform abstraction for every OS shell feature. Some APIs map cleanly across platforms, while others intentionally map to the nearest platform-specific behavior.
 
 ## Development
-commander is mostly written using advanced LLM prompting techniques, with some manual code review and testing. The project is a proof of concept for how LLMs can be used to generate complex cross-platform code with a single shared API surface.
+controlkit is mostly written using advanced LLM prompting techniques, with some manual code review and testing. The project is a proof of concept for how LLMs can be used to generate complex cross-platform code with a single shared API surface.
 
 ## Platform Support
 
@@ -72,11 +71,11 @@ commander is mostly written using advanced LLM prompting techniques, with some m
 
 ## Installation
 
-Add Commander to `pubspec.yaml`:
+Add ControlKit to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  commander: ^0.1.0
+  controlkit: ^0.1.0
 ```
 
 Then install packages:
@@ -88,34 +87,34 @@ flutter pub get
 Import it:
 
 ```dart
-import 'package:commander/commander.dart';
+import 'package:controlkit/controlkit.dart';
 ```
 
 ---
 
 ## Quick Start
 
-The `Commander` API is exposed as a singleton:
+The primary API is exposed through the `ControlKit` singleton:
 
 ```dart
-final commander = Commander.instance;
+final controlkit = ControlKit.instance;
 ```
 
 Typical startup flow:
 
 ```dart
-final commander = Commander.instance;
+final controlkit = ControlKit.instance;
 
-if (!commander.isSupported) {
-  print('Commander is not supported on this platform');
+if (!controlkit.isSupported) {
+  print('ControlKit is not supported on this platform');
   return;
 }
 
-if (!await commander.isPermissionGranted()) {
-  await commander.requestPermission();
+if (!await controlkit.isPermissionGranted()) {
+  await controlkit.requestPermission();
 }
 
-final info = await commander.getScreenSize();
+final info = await controlkit.getScreenSize();
 print('Screen info: ${info?.width} x ${info?.height}');
 ```
 
@@ -123,14 +122,14 @@ print('Screen info: ${info?.width} x ${info?.height}');
 
 ## Mental Model
 
-Commander does not implement every method the same way on every OS.
+ControlKit does not implement every method the same way on every OS.
 
 - On Android, many methods map to Accessibility Service gestures or global actions.
 - On macOS, pointer and key injection mostly use Quartz events, while some shell features such as Control Center or workspace shortcuts use `System Events` UI scripting or keyboard shortcuts.
-- On Windows, Commander uses `SendInput` for pointer and keyboard events and monitor APIs for brightness where available.
-- On Linux, Commander uses X11/XTest. Shell-level actions vary more by desktop environment than on other platforms.
+- On Windows, ControlKit uses `SendInput` for pointer and keyboard events and monitor APIs for brightness where available.
+- On Linux, ControlKit uses X11/XTest. Shell-level actions vary more by desktop environment than on other platforms.
 
-If you call an API that is not supported on the current platform, Commander returns `GestureResult.platformNotSupported`.
+If you call an API that is not supported on the current platform, ControlKit returns `GestureResult.platformNotSupported`.
 
 ---
 
@@ -151,12 +150,12 @@ Important: `success` means the native layer accepted the request. It does not gu
 
 ## Real-time Events and Acknowledgements
 
-Commander currently has two different kinds of feedback:
+ControlKit currently has two different kinds of feedback:
 
 1. Immediate method acknowledgement through the returned `Future<GestureResult>`
 2. A lightweight connection/service event stream through `connectionStream` and `setConnectionCallback()`
 
-What Commander does **not** currently provide is a real-time per-action event stream such as:
+What ControlKit does **not** currently provide is a real-time per-action event stream such as:
 
 - "tap completed"
 - "scroll was applied by the target app"
@@ -176,7 +175,7 @@ Today, if you need to know whether something really happened after an action, yo
 - checking your own app state
 - reading Android accessibility nodes again
 - observing screen/UI changes in your own app
-- combining Commander with app-specific assertions or external automation checks
+- combining ControlKit with app-specific assertions or external automation checks
 
 Current event support:
 
@@ -198,7 +197,7 @@ Current non-support:
 
 ### How it works
 
-Commander uses an Android Accessibility Service to:
+ControlKit uses an Android Accessibility Service to:
 
 - dispatch gestures
 - perform global actions such as Back/Home/Recents
@@ -213,10 +212,10 @@ Commander uses an Android Accessibility Service to:
 Example:
 
 ```dart
-final commander = Commander.instance;
+final controlkit = ControlKit.instance;
 
-if (!await commander.isPermissionGranted()) {
-  await commander.openAccessibilitySettings();
+if (!await controlkit.isPermissionGranted()) {
+  await controlkit.openAccessibilitySettings();
 }
 ```
 
@@ -246,7 +245,7 @@ if (!await commander.isPermissionGranted()) {
 
 ### How it works
 
-Commander uses a mix of:
+ControlKit uses a mix of:
 
 - Quartz `CGEvent` for pointer and keyboard injection
 - `System Events` UI scripting for some shell-level actions such as:
@@ -255,7 +254,7 @@ Commander uses a mix of:
 
 ### What is required
 
-macOS will not allow Commander to work correctly without Accessibility permission:
+macOS will not allow ControlKit to work correctly without Accessibility permission:
 
 - System Settings -> Privacy & Security -> Accessibility
 - add the host app and enable it
@@ -264,10 +263,10 @@ If your macOS app is sandboxed, you may also need appropriate entitlements depen
 
 ### Coordinate system
 
-Commander expects Flutter-style top-left coordinates. The plugin converts them internally for macOS.
+ControlKit expects Flutter-style top-left coordinates. The plugin converts them internally for macOS.
 
 ```text
-Flutter / Commander: (0, 0) = top-left
+Flutter / ControlKit: (0, 0) = top-left
 macOS native APIs:   (0, 0) = bottom-left
 ```
 
@@ -293,7 +292,7 @@ macOS native APIs:   (0, 0) = bottom-left
 
 ### How it works
 
-Commander uses:
+ControlKit uses:
 
 - `SendInput` for mouse and keyboard injection
 - monitor brightness APIs for brightness control where the display supports them
@@ -326,7 +325,7 @@ No special permission is usually needed for normal desktop apps. However:
 
 ### How it works
 
-Commander uses:
+ControlKit uses:
 
 - X11 display access
 - XTest for synthetic mouse and keyboard input
@@ -371,15 +370,15 @@ sudo pacman -S libx11 libxtst
 ## Basic lifecycle
 
 ```dart
-final commander = Commander.instance;
+final controlkit = ControlKit.instance;
 
-commander.setConnectionCallback((connected) {
-  print('Commander connection: $connected');
+controlkit.setConnectionCallback((connected) {
+  print('ControlKit connection: $connected');
 });
 
-// ... use commander ...
+// ... use controlkit ...
 
-commander.dispose();
+controlkit.dispose();
 ```
 
 ### `connectionStream` and `setConnectionCallback()`
@@ -399,10 +398,10 @@ Use it as an Android readiness check first, and as a light capability signal on 
 ## Permission flow
 
 ```dart
-final granted = await commander.isPermissionGranted();
+final granted = await controlkit.isPermissionGranted();
 
 if (!granted) {
-  final opened = await commander.requestPermission();
+  final opened = await controlkit.requestPermission();
   print('Settings opened: $opened');
 }
 ```
@@ -417,7 +416,7 @@ Behavior:
 ## Screen information
 
 ```dart
-final info = await commander.getScreenSize();
+final info = await controlkit.getScreenSize();
 
 if (info != null) {
   print(info.width);
@@ -549,15 +548,15 @@ Recommended guidance:
 Examples:
 
 ```dart
-await commander.pinch(500, 900, distance: 200);
-await commander.zoom(500, 900, distance: 200);
-await commander.twoFingerSwipe(100, 500, 100, 100);
-await commander.twoFingerTap(500, 1000);
+await controlkit.pinch(500, 900, distance: 200);
+await controlkit.zoom(500, 900, distance: 200);
+await controlkit.twoFingerSwipe(100, 500, 100, 100);
+await controlkit.twoFingerTap(500, 1000);
 
-await commander.threeFingerSwipe(direction: 'up');
-await commander.threeFingerSwipe(direction: 'left');
-await commander.threeFingerSwipe(direction: 'right');
-await commander.fourFingerSwipe(direction: 'down');
+await controlkit.threeFingerSwipe(direction: 'up');
+await controlkit.threeFingerSwipe(direction: 'left');
+await controlkit.threeFingerSwipe(direction: 'right');
+await controlkit.fourFingerSwipe(direction: 'down');
 ```
 
 ---
@@ -675,9 +674,9 @@ Use these when you want a clearer intent than `threeFingerSwipe()`.
 Examples:
 
 ```dart
-await commander.showWorkspaces();
-await commander.switchWorkspaceLeft();
-await commander.switchWorkspaceRight();
+await controlkit.showWorkspaces();
+await controlkit.switchWorkspaceLeft();
+await controlkit.switchWorkspaceRight();
 ```
 
 ---
@@ -716,9 +715,9 @@ Typical behavior:
 Example:
 
 ```dart
-await commander.inputText('Hello from Commander');
-await commander.pasteText();
-await commander.clearText();
+await controlkit.inputText('Hello from ControlKit');
+await controlkit.pasteText();
+await controlkit.clearText();
 ```
 
 ---
@@ -750,12 +749,12 @@ Return matching nodes so you can inspect them before acting.
 Example:
 
 ```dart
-final root = await commander.getRootInActiveWindow();
+final root = await controlkit.getRootInActiveWindow();
 print(root?.className);
 
-await commander.clickNodeByText('Sign in');
+await controlkit.clickNodeByText('Sign in');
 
-final nodes = await commander.findNodesById('com.example:id/login');
+final nodes = await controlkit.findNodesById('com.example:id/login');
 for (final node in nodes) {
   print(node.text);
 }
@@ -771,11 +770,11 @@ Where these may fail:
 
 ## Full API Reference
 
-## Commander instance and state
+## ControlKit instance and state
 
 | API | Return type | What it means |
 |-----|-------------|---------------|
-| `Commander.instance` | `Commander` | Singleton entry point |
+| `ControlKit.instance` | `ControlKit` | Singleton entry point |
 | `isSupported` | `bool` | True on Android, macOS, Windows, Linux |
 | `isAndroid` | `bool` | Convenience platform check |
 | `isMacOS` | `bool` | Convenience platform check |
@@ -864,43 +863,43 @@ Where these may fail:
 ## Focus a field and type
 
 ```dart
-await commander.tap(400, 320);
-await commander.clearText();
-await commander.inputText('admin@example.com');
+await controlkit.tap(400, 320);
+await controlkit.clearText();
+await controlkit.inputText('admin@example.com');
 ```
 
 ## Scroll a desktop list
 
 ```dart
-await commander.scrollUp(distance: 500, duration: 400);
-await commander.scrollDown(distance: 300, duration: 300);
+await controlkit.scrollUp(distance: 500, duration: 400);
+await controlkit.scrollDown(distance: 300, duration: 300);
 ```
 
 ## Open desktop workspace overview
 
 ```dart
-await commander.showWorkspaces();
+await controlkit.showWorkspaces();
 ```
 
 ## Switch workspaces
 
 ```dart
-await commander.switchWorkspaceLeft();
-await commander.switchWorkspaceRight();
+await controlkit.switchWorkspaceLeft();
+await controlkit.switchWorkspaceRight();
 ```
 
 ## Use three-finger desktop mapping
 
 ```dart
-await commander.threeFingerSwipe(direction: 'up');
-await commander.threeFingerSwipe(direction: 'left');
-await commander.threeFingerSwipe(direction: 'right');
+await controlkit.threeFingerSwipe(direction: 'up');
+await controlkit.threeFingerSwipe(direction: 'left');
+await controlkit.threeFingerSwipe(direction: 'right');
 ```
 
 ## Handle results defensively
 
 ```dart
-final result = await commander.pressQuickSettings();
+final result = await controlkit.pressQuickSettings();
 
 switch (result) {
   case GestureResult.success:
@@ -918,7 +917,7 @@ switch (result) {
 
 ## Example App
 
-The `example/` app is designed as a guided API tour rather than a minimal sample.
+The `example/` app is designed as a guided API tour for ControlKit rather than a minimal sample.
 
 Run it:
 
@@ -939,13 +938,13 @@ The example includes:
 - text entry demos
 - Android node tree inspection demos
 
-This app is the best place to understand how the current platform actually maps Commander methods.
+This app is the best place to understand how the current platform actually maps ControlKit methods.
 
 ---
 
 ## Security and Privacy
 
-Commander is powerful. Treat it like an automation and accessibility capability, not a normal widget library.
+ControlKit is powerful. Treat it like an automation and accessibility capability, not a normal widget library.
 
 ### Android
 

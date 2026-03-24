@@ -1,20 +1,20 @@
 PODS:
-  - commander (0.0.1):
+  - controlkit (0.1.0):
     - FlutterMacOS
   - FlutterMacOS (1.0.0)
 
 DEPENDENCIES:
-  - commander (from `Flutter/ephemeral/.symlinks/plugins/commander/macos`)
+  - controlkit (from `Flutter/ephemeral/.symlinks/plugins/controlkit/macos`)
   - FlutterMacOS (from `Flutter/ephemeral`)
 
 EXTERNAL SOURCES:
-  commander:
-    :path: Flutter/ephemeral/.symlinks/plugins/commander/macos
+  controlkit:
+    :path: Flutter/ephemeral/.symlinks/plugins/controlkit/macos
   FlutterMacOS:
     :path: Flutter/ephemeral
 
 SPEC CHECKSUMS:
-  commander: 1a18f3770aeffd8172b9bbf07f744dc5b8cc1f3d
+  controlkit: 08e931667d5bdba67ff6041ab9cb4d28d8ff32e5
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
 
 PODFILE CHECKSUM: 54d867c82ac51cbd61b565781b9fada492027009

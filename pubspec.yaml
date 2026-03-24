@@ -1,9 +1,9 @@
-name: commander
-description: "A powerful Flutter plugin for device accessibility control and automation. Provides rich APIs for touch gestures, key events, text input, and UI element interactions via Android Accessibility Service."
+name: controlkit
+description: "ControlKit is a Flutter plugin for device accessibility control and automation. It provides APIs for gestures, key events, text input, workspace controls, and Android accessibility interaction."
 version: 0.1.0
-homepage: https://github.com/anomaly/commander
-repository: https://github.com/anomaly/commander
-issue_tracker: https://github.com/anomaly/commander/issues
+homepage: https://github.com/januscaler/commander
+repository: https://github.com/januscaler/commander
+issue_tracker: https://github.com/januscaler/commander/issues
 
 environment:
   sdk: ^3.11.0
@@ -23,11 +23,11 @@ flutter:
   plugin:
     platforms:
       android:
-        package: com.anomaly.commander
-        pluginClass: CommanderPlugin
+        package: com.januscaler.controlkit
+        pluginClass: ControlKitPlugin
       linux:
-        pluginClass: CommanderPlugin
+        pluginClass: ControlKitPlugin
       macos:
-        pluginClass: CommanderPlugin
+        pluginClass: ControlKitPlugin
       windows:
-        pluginClass: CommanderPluginCApi
+        pluginClass: ControlKitPluginCApi

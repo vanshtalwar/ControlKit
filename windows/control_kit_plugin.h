@@ -1,5 +1,5 @@
-#ifndef FLUTTER_PLUGIN_COMMANDER_PLUGIN_H_
-#define FLUTTER_PLUGIN_COMMANDER_PLUGIN_H_
+#ifndef FLUTTER_PLUGIN_CONTROLKIT_PLUGIN_H_
+#define FLUTTER_PLUGIN_CONTROLKIT_PLUGIN_H_
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
@@ -8,18 +8,18 @@
 
 #include <memory>
 
-namespace commander {
+namespace controlkit {
 
-class CommanderPlugin : public flutter::Plugin {
+class ControlKitPlugin : public flutter::Plugin {
  public:
   static void RegisterWithRegistrar(flutter::PluginRegistrarWindows *registrar);
 
-  CommanderPlugin();
+  ControlKitPlugin();
 
-  virtual ~CommanderPlugin();
+  virtual ~ControlKitPlugin();
 
-  CommanderPlugin(const CommanderPlugin&) = delete;
-  CommanderPlugin& operator=(const CommanderPlugin&) = delete;
+  ControlKitPlugin(const ControlKitPlugin&) = delete;
+  ControlKitPlugin& operator=(const ControlKitPlugin&) = delete;
 
   void HandleMethodCall(
       const flutter::MethodCall<flutter::EncodableValue> &method_call,
@@ -56,6 +56,6 @@ class StreamHandler : public flutter::StreamHandler<flutter::EncodableValue> {
       const flutter::EncodableValue* arguments) override;
 };
 
-}  // namespace commander
+}  // namespace controlkit
 
-#endif  // FLUTTER_PLUGIN_COMMANDER_PLUGIN_H_
+#endif  // FLUTTER_PLUGIN_CONTROLKIT_PLUGIN_H_

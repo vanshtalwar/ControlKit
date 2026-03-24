@@ -5,8 +5,8 @@
 import FlutterMacOS
 import Foundation
 
-import commander
+import controlkit
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
-  CommanderPlugin.register(with: registry.registrar(forPlugin: "CommanderPlugin"))
+  ControlKitPlugin.register(with: registry.registrar(forPlugin: "ControlKitPlugin"))
 }

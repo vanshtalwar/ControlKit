@@ -4,23 +4,24 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../commander.dart';
+import 'enums/enums.dart';
+import 'models/models.dart';
 
 typedef ServiceConnectionCallback = void Function(bool connected);
 
-class Commander {
-  static const MethodChannel _channel = MethodChannel('com.anomaly.commander');
+class ControlKit {
+  static const MethodChannel _channel = MethodChannel('com.januscaler.controlkit');
   static const EventChannel _eventChannel =
-      EventChannel('com.anomaly.commander/events');
+      EventChannel('com.januscaler.controlkit/events');
 
-  static Commander? _instance;
+  static ControlKit? _instance;
 
-  static Commander get instance {
-    _instance ??= Commander._();
+  static ControlKit get instance {
+    _instance ??= ControlKit._();
     return _instance!;
   }
 
-  Commander._();
+  ControlKit._();
 
   StreamSubscription? _eventSubscription;
 
@@ -53,7 +54,7 @@ class Commander {
           }
         },
         onError: (error) {
-          debugPrint('Commander event error: $error');
+          debugPrint('ControlKit event error: $error');
         },
       );
     }
@@ -75,7 +76,7 @@ class Commander {
       final result = await _channel.invokeMethod<bool>('isPermissionGranted');
       return result ?? false;
     } on PlatformException catch (e) {
-      debugPrint('Commander.isPermissionGranted error: ${e.message}');
+      debugPrint('ControlKit.isPermissionGranted error: ${e.message}');
       return false;
     }
   }
@@ -94,7 +95,7 @@ class Commander {
           await _channel.invokeMethod<bool>('openAccessibilitySettings');
       return result ?? false;
     } on PlatformException catch (e) {
-      debugPrint('Commander.openAccessibilitySettings error: ${e.message}');
+      debugPrint('ControlKit.openAccessibilitySettings error: ${e.message}');
       return false;
     }
   }
@@ -106,7 +107,7 @@ class Commander {
       final result = await _channel.invokeMethod<bool>('isServiceRunning');
       return result ?? false;
     } on PlatformException catch (e) {
-      debugPrint('Commander.isServiceRunning error: ${e.message}');
+      debugPrint('ControlKit.isServiceRunning error: ${e.message}');
       return false;
     }
   }
@@ -126,7 +127,7 @@ class Commander {
       }
       return null;
     } on PlatformException catch (e) {
-      debugPrint('Commander.getScreenSize error: ${e.message}');
+      debugPrint('ControlKit.getScreenSize error: ${e.message}');
       return null;
     }
   }
@@ -142,7 +143,7 @@ class Commander {
       }
       return null;
     } on PlatformException catch (e) {
-      debugPrint('Commander.getRootInActiveWindow error: ${e.message}');
+      debugPrint('ControlKit.getRootInActiveWindow error: ${e.message}');
       return null;
     }
   }
@@ -566,7 +567,7 @@ class Commander {
               ))
           .toList();
     } on PlatformException catch (e) {
-      debugPrint('Commander.findNodesByText error: ${e.message}');
+      debugPrint('ControlKit.findNodesByText error: ${e.message}');
       return [];
     }
   }
@@ -588,7 +589,7 @@ class Commander {
               ))
           .toList();
     } on PlatformException catch (e) {
-      debugPrint('Commander.findNodesById error: ${e.message}');
+      debugPrint('ControlKit.findNodesById error: ${e.message}');
       return [];
     }
   }
@@ -621,7 +622,7 @@ class Commander {
   }
 
   GestureResult _handlePlatformException(PlatformException e) {
-    debugPrint('Commander error: ${e.code} - ${e.message}');
+    debugPrint('ControlKit error: ${e.code} - ${e.message}');
 
     switch (e.code) {
       case 'SERVICE_NOT_RUNNING':

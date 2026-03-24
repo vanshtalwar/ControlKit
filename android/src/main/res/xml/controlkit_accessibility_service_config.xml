@@ -6,6 +6,6 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
-    android:description="@string/commander_accessibility_service_description"
+    android:description="@string/controlkit_accessibility_service_description"
     android:notificationTimeout="100"
     android:settingsActivity="" />

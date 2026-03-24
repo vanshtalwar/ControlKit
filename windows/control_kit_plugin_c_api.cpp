@@ -1,12 +1,12 @@
-#include "include/commander/commander_plugin_c_api.h"
+#include "include/controlkit/control_kit_plugin_c_api.h"
 
 #include <flutter/plugin_registrar_windows.h>
 
-#include "commander_plugin.h"
+#include "control_kit_plugin.h"
 
-void CommanderPluginCApiRegisterWithRegistrar(
+void ControlKitPluginCApiRegisterWithRegistrar(
     FlutterDesktopPluginRegistrarRef registrar) {
-  commander::CommanderPlugin::RegisterWithRegistrar(
+  controlkit::ControlKitPlugin::RegisterWithRegistrar(
       flutter::PluginRegistrarManager::GetInstance()
           ->GetRegistrar<flutter::PluginRegistrarWindows>(registrar));
 }

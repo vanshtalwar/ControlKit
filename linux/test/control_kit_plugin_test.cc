@@ -2,8 +2,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include "include/commander/commander_plugin.h"
-#include "commander_plugin_private.h"
+#include "include/controlkit/control_kit_plugin.h"
+#include "../control_kit_plugin_private.h"
 
 // This demonstrates a simple unit test of the C portion of this plugin's
 // implementation.
@@ -13,10 +13,10 @@
 // built for x64 debug, run:
 // $ build/linux/x64/debug/plugins/my_plugin/my_plugin_test
 
-namespace commander {
+namespace controlkit {
 namespace test {
 
-TEST(CommanderPlugin, GetPlatformVersion) {
+TEST(ControlKitPlugin, GetPlatformVersion) {
   g_autoptr(FlMethodResponse) response = get_platform_version();
   ASSERT_NE(response, nullptr);
   ASSERT_TRUE(FL_IS_METHOD_SUCCESS_RESPONSE(response));
@@ -28,4 +28,4 @@ TEST(CommanderPlugin, GetPlatformVersion) {
 }
 
 }  // namespace test
-}  // namespace commander
+}  // namespace controlkit

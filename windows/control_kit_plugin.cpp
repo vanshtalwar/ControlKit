@@ -1,4 +1,4 @@
-#include "commander_plugin.h"
+#include "control_kit_plugin.h"
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
@@ -16,7 +16,7 @@
 #include <chrono>
 #include <vector>
 
-namespace commander {
+namespace controlkit {
 
 namespace {
 
@@ -70,19 +70,19 @@ BOOL CALLBACK AdjustBrightnessCallback(HMONITOR monitor,
 
 }  // namespace
 
-void CommanderPlugin::RegisterWithRegistrar(
+void ControlKitPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows *registrar) {
   auto channel =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          registrar->messenger(), "com.anomaly.commander",
+          registrar->messenger(), "com.januscaler.controlkit",
           &flutter::StandardMethodCodec::GetInstance());
 
   auto event_channel =
       std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
-          registrar->messenger(), "com.anomaly.commander/events",
+          registrar->messenger(), "com.januscaler.controlkit/events",
           &flutter::StandardMethodCodec::GetInstance());
 
-  auto plugin = std::make_unique<CommanderPlugin>();
+  auto plugin = std::make_unique<ControlKitPlugin>();
 
   channel->SetMethodCallHandler(
       [plugin_pointer = plugin.get()](const auto &call, auto result) {
@@ -95,9 +95,9 @@ void CommanderPlugin::RegisterWithRegistrar(
   registrar->AddPlugin(std::move(plugin));
 }
 
-CommanderPlugin::CommanderPlugin() {}
+ControlKitPlugin::ControlKitPlugin() {}
 
-CommanderPlugin::~CommanderPlugin() {}
+ControlKitPlugin::~ControlKitPlugin() {}
 
 std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> StreamHandler::OnListenInternal(
     const flutter::EncodableValue* arguments,
@@ -113,15 +113,15 @@ std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> StreamHand
   return nullptr;
 }
 
-int CommanderPlugin::ScaleX(int x) {
+int ControlKitPlugin::ScaleX(int x) {
   return static_cast<int>(x * 65535.0 / GetSystemMetrics(SM_CXSCREEN));
 }
 
-int CommanderPlugin::ScaleY(int y) {
+int ControlKitPlugin::ScaleY(int y) {
   return static_cast<int>(y * 65535.0 / GetSystemMetrics(SM_CYSCREEN));
 }
 
-void CommanderPlugin::MoveMouse(int x, int y) {
+void ControlKitPlugin::MoveMouse(int x, int y) {
   INPUT input = {0};
   input.type = INPUT_MOUSE;
   input.mi.dx = ScaleX(x);
@@ -130,7 +130,7 @@ void CommanderPlugin::MoveMouse(int x, int y) {
   SendInput(1, &input, sizeof(INPUT));
 }
 
-void CommanderPlugin::LeftClick(int x, int y, int duration) {
+void ControlKitPlugin::LeftClick(int x, int y, int duration) {
   MoveMouse(x, y);
   
   INPUT inputs[2] = {};
@@ -145,7 +145,7 @@ void CommanderPlugin::LeftClick(int x, int y, int duration) {
   SendInput(1, &inputs[1], sizeof(INPUT));
 }
 
-void CommanderPlugin::RightClick(int x, int y, int duration) {
+void ControlKitPlugin::RightClick(int x, int y, int duration) {
   MoveMouse(x, y);
   
   INPUT inputs[2] = {};
@@ -160,17 +160,17 @@ void CommanderPlugin::RightClick(int x, int y, int duration) {
   SendInput(1, &inputs[1], sizeof(INPUT));
 }
 
-void CommanderPlugin::DoubleClick(int x, int y) {
+void ControlKitPlugin::DoubleClick(int x, int y) {
   LeftClick(x, y, 50);
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   LeftClick(x, y, 50);
 }
 
-void CommanderPlugin::LongPress(int x, int y, int duration) {
+void ControlKitPlugin::LongPress(int x, int y, int duration) {
   LeftClick(x, y, duration);
 }
 
-void CommanderPlugin::Swipe(int startX, int startY, int endX, int endY, int duration) {
+void ControlKitPlugin::Swipe(int startX, int startY, int endX, int endY, int duration) {
   const int steps = 20;
   const int stepDelay = duration / steps;
   
@@ -204,7 +204,7 @@ void CommanderPlugin::Swipe(int startX, int startY, int endX, int endY, int dura
   SendInput(1, &up, sizeof(INPUT));
 }
 
-void CommanderPlugin::Scroll(int x, int y, int amount, const std::string& direction) {
+void ControlKitPlugin::Scroll(int x, int y, int amount, const std::string& direction) {
   MoveMouse(x, y);
   
   INPUT input = {0};
@@ -226,7 +226,7 @@ void CommanderPlugin::Scroll(int x, int y, int amount, const std::string& direct
   SendInput(1, &input, sizeof(INPUT));
 }
 
-void CommanderPlugin::PressKey(int key, bool extended) {
+void ControlKitPlugin::PressKey(int key, bool extended) {
   INPUT inputs[2] = {};
   
   inputs[0].type = INPUT_KEYBOARD;
@@ -242,7 +242,7 @@ void CommanderPlugin::PressKey(int key, bool extended) {
   SendInput(2, inputs, sizeof(INPUT));
 }
 
-void CommanderPlugin::PressKeyChord(const std::vector<int>& modifiers,
+void ControlKitPlugin::PressKeyChord(const std::vector<int>& modifiers,
                                     int key,
                                     bool extended) {
   std::vector<INPUT> inputs;
@@ -273,7 +273,7 @@ void CommanderPlugin::PressKeyChord(const std::vector<int>& modifiers,
   }
 }
 
-void CommanderPlugin::InputText(const std::string& text) {
+void ControlKitPlugin::InputText(const std::string& text) {
   std::vector<INPUT> inputs;
   
   for (char c : text) {
@@ -315,7 +315,7 @@ void CommanderPlugin::InputText(const std::string& text) {
   }
 }
 
-bool CommanderPlugin::AdjustBrightness(int delta) {
+bool ControlKitPlugin::AdjustBrightness(int delta) {
   BrightnessUpdateContext context{delta, false};
   EnumDisplayMonitors(
       nullptr,
@@ -325,7 +325,7 @@ bool CommanderPlugin::AdjustBrightness(int delta) {
   return context.updated;
 }
 
-flutter::EncodableValue CommanderPlugin::GetScreenSize() {
+flutter::EncodableValue ControlKitPlugin::GetScreenSize() {
   int width = GetSystemMetrics(SM_CXSCREEN);
   int height = GetSystemMetrics(SM_CYSCREEN);
   HDC hdc = GetDC(NULL);
@@ -344,7 +344,7 @@ flutter::EncodableValue CommanderPlugin::GetScreenSize() {
   return flutter::EncodableValue(result);
 }
 
-void CommanderPlugin::HandleMethodCall(
+void ControlKitPlugin::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue> &method_call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   
@@ -651,4 +651,4 @@ void CommanderPlugin::HandleMethodCall(
   }
 }
 
-}  // namespace commander
+}  // namespace controlkit

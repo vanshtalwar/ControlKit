@@ -1,4 +1,4 @@
-group = "com.anomaly.commander"
+group = "com.januscaler.controlkit"
 version = "0.1.0"
 
 buildscript {
@@ -27,7 +27,7 @@ plugins {
 }
 
 android {
-    namespace = "com.anomaly.commander"
+    namespace = "com.januscaler.controlkit"
 
     compileSdk = 36
 

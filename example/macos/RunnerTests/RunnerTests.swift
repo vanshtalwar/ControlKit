@@ -3,7 +3,7 @@ import FlutterMacOS
 import XCTest
 
 
-@testable import commander
+@testable import controlkit
 
 // This demonstrates a simple unit test of the Swift portion of this plugin's implementation.
 //
@@ -12,7 +12,7 @@ import XCTest
 class RunnerTests: XCTestCase {
 
   func testGetPlatformVersion() {
-    let plugin = CommanderPlugin()
+    let plugin = ControlKitPlugin()
 
     let call = FlutterMethodCall(methodName: "getPlatformVersion", arguments: [])
 
