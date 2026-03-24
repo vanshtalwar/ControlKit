@@ -7,6 +7,9 @@
 #include <flutter/event_stream_handler_functions.h>
 
 #include <windows.h>
+#include <physicalmonitorenumerationapi.h>
+#include <highlevelmonitorconfigurationapi.h>
+#include <algorithm>
 #include <string>
 #include <sstream>
 #include <thread>
@@ -14,6 +17,58 @@
 #include <vector>
 
 namespace commander {
+
+namespace {
+
+struct BrightnessUpdateContext {
+  int delta;
+  bool updated;
+};
+
+BOOL CALLBACK AdjustBrightnessCallback(HMONITOR monitor,
+                                       HDC,
+                                       LPRECT,
+                                       LPARAM data) {
+  auto* context = reinterpret_cast<BrightnessUpdateContext*>(data);
+  DWORD physical_monitor_count = 0;
+  if (!GetNumberOfPhysicalMonitorsFromHMONITOR(
+          monitor, &physical_monitor_count) ||
+      physical_monitor_count == 0) {
+    return TRUE;
+  }
+
+  std::vector<PHYSICAL_MONITOR> physical_monitors(physical_monitor_count);
+  if (!GetPhysicalMonitorsFromHMONITOR(
+          monitor, physical_monitor_count, physical_monitors.data())) {
+    return TRUE;
+  }
+
+  for (const auto& physical_monitor : physical_monitors) {
+    DWORD minimum = 0;
+    DWORD current = 0;
+    DWORD maximum = 0;
+    if (GetMonitorBrightness(
+            physical_monitor.hPhysicalMonitor, &minimum, &current, &maximum)) {
+      long target = static_cast<long>(current) + context->delta;
+      if (target < static_cast<long>(minimum)) {
+        target = static_cast<long>(minimum);
+      }
+      if (target > static_cast<long>(maximum)) {
+        target = static_cast<long>(maximum);
+      }
+      if (SetMonitorBrightness(
+              physical_monitor.hPhysicalMonitor, static_cast<DWORD>(target))) {
+        context->updated = true;
+      }
+    }
+  }
+
+  DestroyPhysicalMonitors(
+      physical_monitor_count, physical_monitors.data());
+  return TRUE;
+}
+
+}  // namespace
 
 void CommanderPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows *registrar) {
@@ -154,9 +209,15 @@ void CommanderPlugin::Scroll(int x, int y, int amount, const std::string& direct
   
   INPUT input = {0};
   input.type = INPUT_MOUSE;
-  input.mi.dwFlags = MOUSEEVENTF_WHEEL;
+  input.mi.dwFlags = direction == "left" || direction == "right"
+                         ? MOUSEEVENTF_HWHEEL
+                         : MOUSEEVENTF_WHEEL;
   
   if (direction == "up") {
+    input.mi.mouseData = static_cast<DWORD>(amount * WHEEL_DELTA / 100);
+  } else if (direction == "left") {
+    input.mi.mouseData = static_cast<DWORD>(-amount * WHEEL_DELTA / 100);
+  } else if (direction == "right") {
     input.mi.mouseData = static_cast<DWORD>(amount * WHEEL_DELTA / 100);
   } else {
     input.mi.mouseData = static_cast<DWORD>(-amount * WHEEL_DELTA / 100);
@@ -179,6 +240,37 @@ void CommanderPlugin::PressKey(int key, bool extended) {
   inputs[1].ki.dwFlags = KEYEVENTF_KEYUP | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
   
   SendInput(2, inputs, sizeof(INPUT));
+}
+
+void CommanderPlugin::PressKeyChord(const std::vector<int>& modifiers,
+                                    int key,
+                                    bool extended) {
+  std::vector<INPUT> inputs;
+  inputs.reserve((modifiers.size() * 2) + 2);
+
+  auto append_input = [&](int current_key, DWORD flags) {
+    INPUT input = {0};
+    input.type = INPUT_KEYBOARD;
+    input.ki.wVk = static_cast<WORD>(current_key);
+    input.ki.dwFlags = flags;
+    inputs.push_back(input);
+  };
+
+  for (int modifier : modifiers) {
+    append_input(modifier, 0);
+  }
+
+  append_input(key, extended ? KEYEVENTF_EXTENDEDKEY : 0);
+  append_input(
+      key, KEYEVENTF_KEYUP | (extended ? KEYEVENTF_EXTENDEDKEY : 0));
+
+  for (auto it = modifiers.rbegin(); it != modifiers.rend(); ++it) {
+    append_input(*it, KEYEVENTF_KEYUP);
+  }
+
+  if (!inputs.empty()) {
+    SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
+  }
 }
 
 void CommanderPlugin::InputText(const std::string& text) {
@@ -221,6 +313,16 @@ void CommanderPlugin::InputText(const std::string& text) {
   if (!inputs.empty()) {
     SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
   }
+}
+
+bool CommanderPlugin::AdjustBrightness(int delta) {
+  BrightnessUpdateContext context{delta, false};
+  EnumDisplayMonitors(
+      nullptr,
+      nullptr,
+      AdjustBrightnessCallback,
+      reinterpret_cast<LPARAM>(&context));
+  return context.updated;
 }
 
 flutter::EncodableValue CommanderPlugin::GetScreenSize() {
@@ -321,7 +423,7 @@ void CommanderPlugin::HandleMethodCall(
     LongPress(static_cast<int>(x), static_cast<int>(y), duration);
     result->Success(flutter::EncodableValue(true));
   }
-  else if (method == "swipe" || method == "scroll" || method == "drag") {
+  else if (method == "swipe" || method == "drag") {
     double startX = getDouble("startX");
     double startY = getDouble("startY");
     double endX = getDouble("endX");
@@ -331,14 +433,31 @@ void CommanderPlugin::HandleMethodCall(
           static_cast<int>(endX), static_cast<int>(endY), duration);
     result->Success(flutter::EncodableValue(true));
   }
+  else if (method == "scroll") {
+    int startX = getInt("startX");
+    int startY = getInt("startY");
+    int endX = getInt("endX");
+    int endY = getInt("endY");
+    int amount = std::max(abs(endX - startX), abs(endY - startY));
+    std::string direction =
+        abs(endY - startY) >= abs(endX - startX)
+            ? (endY < startY ? "up" : "down")
+            : (endX < startX ? "left" : "right");
+    Scroll(startX, startY, amount, direction);
+    result->Success(flutter::EncodableValue(true));
+  }
   else if (method == "swipeUp" || method == "scrollUp") {
     int screenH = GetSystemMetrics(SM_CYSCREEN);
     int screenW = GetSystemMetrics(SM_CXSCREEN);
     double startY = getDouble("startY", screenH * 0.75);
     double distance = getDouble("distance", screenH * 0.5);
     int duration = getInt("duration", 300);
-    Swipe(screenW / 2, static_cast<int>(startY),
-          screenW / 2, static_cast<int>(startY - distance), duration);
+    if (method == "scrollUp") {
+      Scroll(screenW / 2, static_cast<int>(startY), static_cast<int>(distance), "up");
+    } else {
+      Swipe(screenW / 2, static_cast<int>(startY),
+            screenW / 2, static_cast<int>(startY - distance), duration);
+    }
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "swipeDown" || method == "scrollDown") {
@@ -347,8 +466,12 @@ void CommanderPlugin::HandleMethodCall(
     double startY = getDouble("startY", screenH * 0.25);
     double distance = getDouble("distance", screenH * 0.5);
     int duration = getInt("duration", 300);
-    Swipe(screenW / 2, static_cast<int>(startY),
-          screenW / 2, static_cast<int>(startY + distance), duration);
+    if (method == "scrollDown") {
+      Scroll(screenW / 2, static_cast<int>(startY), static_cast<int>(distance), "down");
+    } else {
+      Swipe(screenW / 2, static_cast<int>(startY),
+            screenW / 2, static_cast<int>(startY + distance), duration);
+    }
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "swipeLeft" || method == "scrollLeft") {
@@ -357,8 +480,12 @@ void CommanderPlugin::HandleMethodCall(
     double startX = getDouble("startX", screenW * 0.75);
     double distance = getDouble("distance", screenW * 0.5);
     int duration = getInt("duration", 300);
-    Swipe(static_cast<int>(startX), screenH / 2,
-          static_cast<int>(startX - distance), screenH / 2, duration);
+    if (method == "scrollLeft") {
+      Scroll(static_cast<int>(startX), screenH / 2, static_cast<int>(distance), "left");
+    } else {
+      Swipe(static_cast<int>(startX), screenH / 2,
+            static_cast<int>(startX - distance), screenH / 2, duration);
+    }
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "swipeRight" || method == "scrollRight") {
@@ -367,8 +494,12 @@ void CommanderPlugin::HandleMethodCall(
     double startX = getDouble("startX", screenW * 0.25);
     double distance = getDouble("distance", screenW * 0.5);
     int duration = getInt("duration", 300);
-    Swipe(static_cast<int>(startX), screenH / 2,
-          static_cast<int>(startX + distance), screenH / 2, duration);
+    if (method == "scrollRight") {
+      Scroll(static_cast<int>(startX), screenH / 2, static_cast<int>(distance), "right");
+    } else {
+      Swipe(static_cast<int>(startX), screenH / 2,
+            static_cast<int>(startX + distance), screenH / 2, duration);
+    }
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "fling") {
@@ -389,7 +520,18 @@ void CommanderPlugin::HandleMethodCall(
   else if (method == "twoFingerSwipe" || method == "twoFingerTap") {
     result->Success(flutter::EncodableValue(true));
   }
-  else if (method == "threeFingerSwipe" || method == "fourFingerSwipe") {
+  else if (method == "threeFingerSwipe") {
+    std::string direction = getString("direction");
+    if (direction == "up" || direction == "down") {
+      PressKeyChord({VK_LWIN}, VK_TAB, false);
+    } else if (direction == "left") {
+      PressKeyChord({VK_CONTROL, VK_LWIN}, VK_LEFT, true);
+    } else if (direction == "right") {
+      PressKeyChord({VK_CONTROL, VK_LWIN}, VK_RIGHT, true);
+    }
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "fourFingerSwipe") {
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "dragAndDrop") {
@@ -408,29 +550,36 @@ void CommanderPlugin::HandleMethodCall(
   }
   else if (method == "pressHome") {
     PressKey(VK_LWIN, false);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    PressKey(VK_LWIN, false);
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "pressRecents") {
-    PressKey(VK_LWIN, false);
-    PressKey(VK_TAB, false);
+    PressKeyChord({VK_LWIN}, VK_TAB, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "showWorkspaces") {
+    PressKeyChord({VK_LWIN}, VK_TAB, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "switchWorkspaceLeft") {
+    PressKeyChord({VK_CONTROL, VK_LWIN}, VK_LEFT, true);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "switchWorkspaceRight") {
+    PressKeyChord({VK_CONTROL, VK_LWIN}, VK_RIGHT, true);
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "pressNotifications") {
-    PressKey(VK_LWIN, false);
-    PressKey('A', false);
+    PressKeyChord({VK_LWIN}, 'N', false);
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "pressQuickSettings") {
-    PressKey(VK_LWIN, false);
-    PressKey('I', false);
+    PressKeyChord({VK_LWIN}, 'A', false);
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "pressPowerDialog") {
-    PressKey(VK_LMENU, false);
-    PressKey(VK_F4, false);
-    result->Success(flutter::EncodableValue(true));
+    result->Error(
+        "UNSUPPORTED_ACTION",
+        "pressPowerDialog is not safely supported on Windows desktop.");
   }
   else if (method == "pressEnter") {
     PressKey(VK_RETURN, false);
@@ -456,19 +605,35 @@ void CommanderPlugin::HandleMethodCall(
     PressKey(VK_VOLUME_DOWN, true);
     result->Success(flutter::EncodableValue(true));
   }
+  else if (method == "pressBrightnessUp") {
+    if (AdjustBrightness(10)) {
+      result->Success(flutter::EncodableValue(true));
+    } else {
+      result->Error(
+          "UNAVAILABLE",
+          "Brightness control is unavailable for the current monitor configuration.");
+    }
+  }
+  else if (method == "pressBrightnessDown") {
+    if (AdjustBrightness(-10)) {
+      result->Success(flutter::EncodableValue(true));
+    } else {
+      result->Error(
+          "UNAVAILABLE",
+          "Brightness control is unavailable for the current monitor configuration.");
+    }
+  }
   else if (method == "inputText") {
     std::string text = getString("text");
     InputText(text);
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "pasteText") {
-    PressKey(VK_CONTROL, false);
-    PressKey('V', false);
+    PressKeyChord({VK_CONTROL}, 'V', false);
     result->Success(flutter::EncodableValue(true));
   }
   else if (method == "clearText") {
-    PressKey(VK_CONTROL, false);
-    PressKey('A', false);
+    PressKeyChord({VK_CONTROL}, 'A', false);
     PressKey(VK_BACK, false);
     result->Success(flutter::EncodableValue(true));
   }

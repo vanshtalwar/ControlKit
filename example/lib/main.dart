@@ -77,6 +77,9 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
         if (info != null) {
           _xController.text = (info.width / 2).round().toString();
           _yController.text = (info.height / 2).round().toString();
+          _addLog(
+            'getScreenSize() -> ${info.width}x${info.height}, density ${info.density.toStringAsFixed(2)}',
+          );
         }
       });
     }
@@ -143,6 +146,126 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
   double get _x => double.tryParse(_xController.text) ?? 500;
   double get _y => double.tryParse(_yController.text) ?? 500;
 
+  String get _platformDemoHint {
+    if (Platform.isAndroid) {
+      return 'Android demonstrates the full API surface, including node inspection and multi-finger gestures.';
+    }
+    if (_controller.isDesktop) {
+      return 'Desktop demos focus on pointer injection, keyboard shortcuts, workspace switching, and media controls.';
+    }
+    return 'This platform is not currently supported by Commander.';
+  }
+
+  bool _supportsNavigationAction(String action) {
+    if (Platform.isAndroid) return true;
+
+    switch (action) {
+      case 'back':
+      case 'recents':
+        return _controller.isDesktop;
+      case 'home':
+        return Platform.isWindows || Platform.isLinux || Platform.isAndroid;
+      case 'notifications':
+      case 'quickSettings':
+        return Platform.isAndroid || Platform.isWindows || (action == 'quickSettings' && Platform.isMacOS);
+      case 'powerDialog':
+        return Platform.isAndroid;
+      default:
+        return false;
+    }
+  }
+
+  String _navigationActionDescription(String action) {
+    if (Platform.isAndroid) {
+      switch (action) {
+        case 'back':
+          return 'Android global Back action';
+        case 'home':
+          return 'Android Home action';
+        case 'recents':
+          return 'Android Recents overview';
+        case 'notifications':
+          return 'Android notifications shade';
+        case 'quickSettings':
+          return 'Android quick settings shade';
+        case 'powerDialog':
+          return 'Android system power dialog';
+      }
+    }
+
+    if (Platform.isMacOS) {
+      switch (action) {
+        case 'back':
+          return 'Maps to Command + [ for app/browser back navigation';
+        case 'home':
+          return 'Not supported on macOS';
+        case 'recents':
+          return 'Maps to Command + Tab app switcher';
+        case 'notifications':
+          return 'Not supported on macOS';
+        case 'quickSettings':
+          return 'Opens macOS Control Center for Wi-Fi, volume, brightness, and related system controls';
+        case 'powerDialog':
+          return 'Not supported on macOS';
+      }
+    }
+
+    if (Platform.isLinux) {
+      switch (action) {
+        case 'back':
+          return 'Maps to Alt + Left for desktop back navigation';
+        case 'home':
+          return 'Maps to the Super key / launcher overview';
+        case 'recents':
+          return 'Maps to Alt + Tab task switching';
+        case 'notifications':
+          return 'Not supported generically across Linux desktops';
+        case 'quickSettings':
+          return 'Not supported generically across Linux desktops';
+        case 'powerDialog':
+          return 'Not supported generically across Linux desktops';
+      }
+    }
+
+    if (Platform.isWindows) {
+      switch (action) {
+        case 'back':
+          return 'Maps to the browser back virtual key';
+        case 'home':
+          return 'Maps to the Start menu key';
+        case 'recents':
+          return 'Maps to Win + Tab';
+        case 'notifications':
+          return 'Maps to Win + N';
+        case 'quickSettings':
+          return 'Maps to Win + A';
+        case 'powerDialog':
+          return 'Not exposed to avoid unsafe Alt + F4 behavior';
+      }
+    }
+
+    return 'Navigation action';
+  }
+
+  Widget _buildNavigationButton({
+    required String action,
+    required String label,
+    required IconData icon,
+    required Future<GestureResult> Function() onPressed,
+  }) {
+    final supported = _supportsNavigationAction(action);
+    return Tooltip(
+      message: _navigationActionDescription(action),
+      child: ElevatedButton.icon(
+        onPressed: _isLoading || !supported
+            ? null
+            : () => _executeAction(label, onPressed),
+        icon: Icon(icon),
+        label: Text(label),
+      ),
+    );
+  }
+
   String get _platformName {
     if (Platform.isAndroid) return 'Android';
     if (Platform.isIOS) return 'iOS (Not Supported)';
@@ -186,6 +309,8 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  _buildOverviewSection(theme),
+                  const SizedBox(height: 16),
                   _buildPermissionSection(theme),
                   const SizedBox(height: 16),
                   _buildCoordinateInput(theme),
@@ -216,9 +341,9 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       color: _lastResult == GestureResult.success
-          ? Colors.green.withOpacity(0.1)
+          ? Colors.green.withValues(alpha: 0.1)
           : _lastResult != null && _lastResult != GestureResult.success
-              ? Colors.red.withOpacity(0.1)
+              ? Colors.red.withValues(alpha: 0.1)
               : theme.colorScheme.surfaceContainerHighest,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,8 +381,39 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
     );
   }
 
+  Widget _buildOverviewSection(ThemeData theme) {
+    return _buildSection(theme, 'API Demo Overview', [
+      Text(
+        'This example app is organized by Commander API category so developers can see what each method does and trigger it directly.',
+        style: theme.textTheme.bodyMedium,
+      ),
+      const SizedBox(height: 8),
+      Text(_platformDemoHint, style: theme.textTheme.bodySmall),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: const [
+          Chip(label: Text('Permissions')),
+          Chip(label: Text('Screen Info')),
+          Chip(label: Text('Tap / Swipe / Scroll')),
+          Chip(label: Text('Drag / Fling')),
+          Chip(label: Text('Keyboard / Media')),
+          Chip(label: Text('Text Input')),
+          Chip(label: Text('Workspace Switching')),
+          Chip(label: Text('Android Node APIs')),
+        ],
+      ),
+    ]);
+  }
+
   Widget _buildPermissionSection(ThemeData theme) {
     return _buildSection(theme, 'Permission', [
+      Text(
+        'Use these APIs first in real apps. Desktop platforms usually require accessibility/input permissions before injection works.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 12),
       FutureBuilder<bool>(
         future: _controller.isPermissionGranted(),
         builder: (context, snapshot) {
@@ -309,6 +465,11 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
 
   Widget _buildCoordinateInput(ThemeData theme) {
     return _buildSection(theme, 'Coordinates', [
+      Text(
+        'These coordinates are used by tap, long press, pinch, zoom, and the direct gesture demos below.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 12),
       Row(
         children: [
           Expanded(
@@ -334,11 +495,53 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
           ),
         ],
       ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          OutlinedButton.icon(
+            onPressed: _isLoading
+                ? null
+                : () async {
+                    await _loadScreenInfo();
+                    if (!mounted || _screenInfo == null) return;
+                    setState(() {
+                      _statusMessage = 'getScreenSize(): ${_screenInfo!.width} x ${_screenInfo!.height}';
+                    });
+                  },
+            icon: const Icon(Icons.monitor),
+            label: const Text('Reload getScreenSize()'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _isLoading || _screenInfo == null
+                ? null
+                : () {
+                    setState(() {
+                      _xController.text =
+                          (_screenInfo!.width / 2).round().toString();
+                      _yController.text =
+                          (_screenInfo!.height / 2).round().toString();
+                      _addLog('Coordinate preset -> screen center');
+                    });
+                  },
+            icon: const Icon(Icons.center_focus_strong),
+            label: const Text('Use Screen Center'),
+          ),
+        ],
+      ),
     ]);
   }
 
   Widget _buildGestureSection(ThemeData theme) {
     return _buildSection(theme, 'Gestures', [
+      Text(
+        'Every button below calls the matching Commander gesture API so you can compare the helper methods with the direct coordinate-based ones.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 12),
+      const Text('Basic touch:', style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -361,7 +564,40 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
         ],
       ),
       const SizedBox(height: 12),
-      const Text('Swipe/Scroll:', style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text(
+        'Direct coordinate gestures:',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'swipe(startX, startY, endX, endY)',
+                      () => _controller.swipe(_x, _y, _x + 220, _y),
+                    ),
+            child: const Text('swipe()'),
+          ),
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'scroll(startX, startY, endX, endY)',
+                      () => _controller.scroll(_x, _y + 120, _x, _y - 120),
+                    ),
+            child: const Text('scroll()'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'Directional swipe helpers:',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
       const SizedBox(height: 8),
       Wrap(
         spacing: 8,
@@ -386,58 +622,285 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
         ],
       ),
       const SizedBox(height: 12),
-      const Text('Advanced:', style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text(
+        'Wheel / touchpad-style scrolling:',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _controller.isDesktop
+            ? 'On desktop, these methods emulate real mouse-wheel or two-finger touchpad scrolling rather than a drag gesture.'
+            : 'On mobile platforms, these helpers demonstrate scroll-like motion using the available gesture backend.',
+        style: theme.textTheme.bodySmall,
+      ),
       const SizedBox(height: 8),
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
           ElevatedButton(
-            onPressed: _isLoading ? null : () => _executeAction('Scroll', () => _controller.scrollUp(duration: 500)),
-            child: const Text('📜 Scroll'),
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'scrollUp()',
+                      () => _controller.scrollUp(duration: 500),
+                    ),
+            child: const Text('scrollUp()'),
           ),
           ElevatedButton(
-            onPressed: _isLoading ? null : () => _executeAction('Fling', () => _controller.fling(_x, _y + 200, _x, _y - 200)),
-            child: const Text('⚡ Fling'),
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'scrollDown()',
+                      () => _controller.scrollDown(duration: 500),
+                    ),
+            child: const Text('scrollDown()'),
           ),
           ElevatedButton(
-            onPressed: _isLoading ? null : () => _executeAction('Drag', () => _controller.drag(_x, _y, _x + 200, _y)),
-            child: const Text('👆 Drag'),
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'scrollLeft()',
+                      () => _controller.scrollLeft(duration: 500),
+                    ),
+            child: const Text('scrollLeft()'),
           ),
           ElevatedButton(
-            onPressed: _isLoading ? null : () => _executeAction('Drag & Drop', () => _controller.dragAndDrop(_x, _y, _x + 200, _y)),
-            child: const Text('Drag & Drop'),
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'scrollRight()',
+                      () => _controller.scrollRight(duration: 500),
+                    ),
+            child: const Text('scrollRight()'),
           ),
         ],
       ),
-      if (Platform.isAndroid) ...[
+      if (_controller.isDesktop) ...[
         const SizedBox(height: 12),
-        const Text('Multi-touch (Android):', style: TextStyle(fontWeight: FontWeight.bold)),
+        const Text(
+          'Desktop scroll recipes:',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
             ElevatedButton(
-              onPressed: _isLoading ? null : () => _executeAction('Pinch', () => _controller.pinch(_x, _y)),
-              child: const Text('🤏 Pinch'),
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        'Mouse wheel up',
+                        () => _controller.scroll(
+                          _x,
+                          _y,
+                          _x,
+                          _y - 220,
+                          duration: 350,
+                        ),
+                      ),
+              child: const Text('Mouse wheel up'),
             ),
             ElevatedButton(
-              onPressed: _isLoading ? null : () => _executeAction('Zoom', () => _controller.zoom(_x, _y)),
-              child: const Text('🔍 Zoom'),
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        'Mouse wheel down',
+                        () => _controller.scroll(
+                          _x,
+                          _y,
+                          _x,
+                          _y + 220,
+                          duration: 350,
+                        ),
+                      ),
+              child: const Text('Mouse wheel down'),
             ),
             ElevatedButton(
-              onPressed: _isLoading ? null : () => _executeAction('2-Finger Tap', () => _controller.twoFingerTap(_x, _y)),
-              child: const Text('2-Finger Tap'),
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        'Touchpad scroll left',
+                        () => _controller.scroll(
+                          _x,
+                          _y,
+                          _x - 220,
+                          _y,
+                          duration: 350,
+                        ),
+                      ),
+              child: const Text('Touchpad left'),
             ),
             ElevatedButton(
-              onPressed: _isLoading ? null : () => _executeAction('3-Finger Swipe', () => _controller.threeFingerSwipe(direction: 'up')),
-              child: const Text('3-Finger ↑'),
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        'Touchpad scroll right',
+                        () => _controller.scroll(
+                          _x,
+                          _y,
+                          _x + 220,
+                          _y,
+                          duration: 350,
+                        ),
+                      ),
+              child: const Text('Touchpad right'),
+            ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 12),
+      const Text('Motion demos:', style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'fling()',
+                      () => _controller.fling(
+                        _x,
+                        _y + 200,
+                        _x,
+                        _y - 200,
+                      ),
+                    ),
+            child: const Text('fling()'),
+          ),
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'drag()',
+                      () => _controller.drag(_x, _y, _x + 200, _y),
+                    ),
+            child: const Text('drag()'),
+          ),
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'dragAndDrop()',
+                      () => _controller.dragAndDrop(_x, _y, _x + 200, _y),
+                    ),
+            child: const Text('dragAndDrop()'),
+          ),
+        ],
+      ),
+      if (Platform.isAndroid || _controller.isDesktop) ...[
+        const SizedBox(height: 12),
+        Text(
+          Platform.isAndroid
+              ? 'Multi-touch and platform gestures:'
+              : 'macOS/Desktop workspace gestures:',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        if (_controller.isDesktop)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'On macOS, these mirror the common three-finger swipe directions: up/down for overview-style system views and left/right for workspace switching.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (Platform.isAndroid) ...[
+              ElevatedButton(
+                onPressed: _isLoading
+                    ? null
+                    : () => _executeAction(
+                          'pinch()',
+                          () => _controller.pinch(_x, _y),
+                        ),
+                child: const Text('pinch()'),
+              ),
+              ElevatedButton(
+                onPressed: _isLoading
+                    ? null
+                    : () => _executeAction(
+                          'zoom()',
+                          () => _controller.zoom(_x, _y),
+                        ),
+                child: const Text('zoom()'),
+              ),
+              ElevatedButton(
+                onPressed: _isLoading
+                    ? null
+                    : () => _executeAction(
+                          'twoFingerSwipe()',
+                          () => _controller.twoFingerSwipe(
+                            _x - 120,
+                            _y,
+                            _x + 120,
+                            _y,
+                          ),
+                        ),
+                child: const Text('twoFingerSwipe()'),
+              ),
+              ElevatedButton(
+                onPressed: _isLoading
+                    ? null
+                    : () => _executeAction(
+                          'twoFingerTap()',
+                          () => _controller.twoFingerTap(_x, _y),
+                        ),
+                child: const Text('twoFingerTap()'),
+              ),
+            ],
+            ElevatedButton(
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        "threeFingerSwipe(direction: 'up')",
+                        () => _controller.threeFingerSwipe(direction: 'up'),
+                      ),
+              child: const Text('3-finger up'),
             ),
             ElevatedButton(
-              onPressed: _isLoading ? null : () => _executeAction('4-Finger Swipe', () => _controller.fourFingerSwipe(direction: 'up')),
-              child: const Text('4-Finger ↑'),
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        "threeFingerSwipe(direction: 'down')",
+                        () => _controller.threeFingerSwipe(direction: 'down'),
+                      ),
+              child: const Text('3-finger down'),
             ),
+            ElevatedButton(
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        "threeFingerSwipe(direction: 'left')",
+                        () => _controller.threeFingerSwipe(direction: 'left'),
+                      ),
+              child: const Text('3-finger left'),
+            ),
+            ElevatedButton(
+              onPressed: _isLoading
+                  ? null
+                  : () => _executeAction(
+                        "threeFingerSwipe(direction: 'right')",
+                        () => _controller.threeFingerSwipe(direction: 'right'),
+                      ),
+              child: const Text('3-finger right'),
+            ),
+            if (Platform.isAndroid)
+              ElevatedButton(
+                onPressed: _isLoading
+                    ? null
+                    : () => _executeAction(
+                          "fourFingerSwipe(direction: 'up')",
+                          () => _controller.fourFingerSwipe(direction: 'up'),
+                        ),
+                child: const Text('4-finger up'),
+              ),
           ],
         ),
       ],
@@ -446,34 +909,87 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
 
   Widget _buildNavigationSection(ThemeData theme) {
     return _buildSection(theme, 'Navigation Keys', [
+      Text(
+        'These demos cover the system navigation, keyboard, workspace, volume, and brightness APIs exposed by Commander.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 12),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Current platform mappings',
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            Text('Back: ${_navigationActionDescription('back')}',
+                style: theme.textTheme.bodySmall),
+            Text('Home: ${_navigationActionDescription('home')}',
+                style: theme.textTheme.bodySmall),
+            Text('Recents: ${_navigationActionDescription('recents')}',
+                style: theme.textTheme.bodySmall),
+            Text(
+              'Notifications: ${_navigationActionDescription('notifications')}',
+              style: theme.textTheme.bodySmall,
+            ),
+            Text(
+              'Quick Settings: ${_navigationActionDescription('quickSettings')}',
+              style: theme.textTheme.bodySmall,
+            ),
+            Text(
+              'Power Dialog: ${_navigationActionDescription('powerDialog')}',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
-          ElevatedButton.icon(
-            onPressed: _isLoading ? null : () => _executeAction('Back', () => _controller.pressBack()),
-            icon: const Icon(Icons.arrow_back),
-            label: const Text('Back'),
+          _buildNavigationButton(
+            action: 'back',
+            label: 'Back',
+            icon: Icons.arrow_back,
+            onPressed: () => _controller.pressBack(),
           ),
-          ElevatedButton.icon(
-            onPressed: _isLoading ? null : () => _executeAction('Home', () => _controller.pressHome()),
-            icon: const Icon(Icons.home),
-            label: const Text('Home'),
+          _buildNavigationButton(
+            action: 'home',
+            label: 'Home',
+            icon: Icons.home,
+            onPressed: () => _controller.pressHome(),
           ),
-          ElevatedButton.icon(
-            onPressed: _isLoading ? null : () => _executeAction('Recents', () => _controller.pressRecents()),
-            icon: const Icon(Icons.apps),
-            label: const Text('Recents'),
+          _buildNavigationButton(
+            action: 'recents',
+            label: 'Recents',
+            icon: Icons.apps,
+            onPressed: () => _controller.pressRecents(),
           ),
-          ElevatedButton.icon(
-            onPressed: _isLoading ? null : () => _executeAction('Notifications', () => _controller.pressNotifications()),
-            icon: const Icon(Icons.notifications),
-            label: const Text('Notifications'),
+          _buildNavigationButton(
+            action: 'notifications',
+            label: 'Notifications',
+            icon: Icons.notifications,
+            onPressed: () => _controller.pressNotifications(),
           ),
-          ElevatedButton.icon(
-            onPressed: _isLoading ? null : () => _executeAction('Quick Settings', () => _controller.pressQuickSettings()),
-            icon: const Icon(Icons.settings),
-            label: const Text('Quick Settings'),
+          _buildNavigationButton(
+            action: 'quickSettings',
+            label: 'Quick Settings',
+            icon: Icons.settings,
+            onPressed: () => _controller.pressQuickSettings(),
+          ),
+          _buildNavigationButton(
+            action: 'powerDialog',
+            label: 'Power Dialog',
+            icon: Icons.power_settings_new,
+            onPressed: () => _controller.pressPowerDialog(),
           ),
         ],
       ),
@@ -500,21 +1016,128 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
             onPressed: _isLoading ? null : () => _executeAction('Delete', () => _controller.pressDelete()),
             child: const Text('Delete'),
           ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'Media controls:',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
           ElevatedButton(
-            onPressed: _isLoading ? null : () => _executeAction('Vol Up', () => _controller.pressVolumeUp()),
+            onPressed: _isLoading ? null : () => _executeAction('Volume Up', () => _controller.pressVolumeUp()),
             child: const Text('Vol +'),
           ),
           ElevatedButton(
-            onPressed: _isLoading ? null : () => _executeAction('Vol Down', () => _controller.pressVolumeDown()),
+            onPressed: _isLoading ? null : () => _executeAction('Volume Down', () => _controller.pressVolumeDown()),
             child: const Text('Vol -'),
+          ),
+          if (_controller.isDesktop)
+            ElevatedButton(
+              onPressed: _isLoading ? null : () => _executeAction('Brightness Up', () => _controller.pressBrightnessUp()),
+              child: const Text('Brightness +'),
+            ),
+          if (_controller.isDesktop)
+            ElevatedButton(
+              onPressed: _isLoading ? null : () => _executeAction('Brightness Down', () => _controller.pressBrightnessDown()),
+              child: const Text('Brightness -'),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'Keyboard event recipes:',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'These examples show how low-level key APIs can be composed for real desktop flows such as focus traversal, dismissing dialogs, and switching UI state.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'Tab x3 focus traversal',
+                      () async {
+                        await _controller.pressTab();
+                        await _controller.pressTab();
+                        return _controller.pressTab();
+                      },
+                    ),
+            child: const Text('Tab x3'),
+          ),
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'Escape then Enter',
+                      () async {
+                        await _controller.pressEscape();
+                        return _controller.pressEnter();
+                      },
+                    ),
+            child: const Text('Escape + Enter'),
+          ),
+          ElevatedButton(
+            onPressed: _isLoading
+                ? null
+                : () => _executeAction(
+                      'Backspace cleanup',
+                      () async {
+                        await _controller.pressDelete();
+                        return _controller.pressDelete();
+                      },
+                    ),
+            child: const Text('Delete x2'),
           ),
         ],
       ),
+      if (_controller.isDesktop) ...[
+        const SizedBox(height: 12),
+        const Text(
+          'Desktop workspaces:',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ElevatedButton(
+              onPressed: _isLoading ? null : () => _executeAction('showWorkspaces()', () => _controller.showWorkspaces()),
+              child: const Text('showWorkspaces()'),
+            ),
+            ElevatedButton(
+              onPressed: _isLoading ? null : () => _executeAction('switchWorkspaceLeft()', () => _controller.switchWorkspaceLeft()),
+              child: const Text('switchWorkspaceLeft()'),
+            ),
+            ElevatedButton(
+              onPressed: _isLoading ? null : () => _executeAction('switchWorkspaceRight()', () => _controller.switchWorkspaceRight()),
+              child: const Text('switchWorkspaceRight()'),
+            ),
+          ],
+        ),
+      ],
     ]);
   }
 
   Widget _buildTextInputSection(ThemeData theme) {
     return _buildSection(theme, 'Text Input', [
+      Text(
+        'Focus any text field, then use these APIs to inject characters, paste clipboard contents, or clear the current value.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 12),
       TextField(
         controller: _textController,
         decoration: const InputDecoration(
@@ -552,6 +1175,11 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
 
   Widget _buildNodeSection(ThemeData theme) {
     return _buildSection(theme, 'Node Interaction (Android Only)', [
+      Text(
+        'These Android-only APIs let you inspect the accessibility tree and interact with elements by text or view ID.',
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: 12),
       TextField(
         controller: _nodeTextController,
         decoration: const InputDecoration(
@@ -594,7 +1222,19 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
                 }
               });
             },
-            child: const Text('Find Nodes'),
+            child: const Text('findNodesByText()'),
+          ),
+          ElevatedButton(
+            onPressed: _isLoading ? null : () async {
+              final nodes = await _controller.findNodesById(_nodeIdController.text);
+              setState(() {
+                _addLog('Found ${nodes.length} nodes with id "${_nodeIdController.text}"');
+                for (final node in nodes.take(5)) {
+                  _addLog('  - ${node.className} ${node.text} @ ${node.bounds}');
+                }
+              });
+            },
+            child: const Text('findNodesById()'),
           ),
           ElevatedButton(
             onPressed: _isLoading ? null : () async {
@@ -609,7 +1249,7 @@ class _CommanderTestPageState extends State<CommanderTestPage> {
                 }
               });
             },
-            child: const Text('Get Tree'),
+            child: const Text('getRootInActiveWindow()'),
           ),
         ],
       ),

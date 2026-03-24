@@ -6,7 +6,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   MethodChannelCommander platform = MethodChannelCommander();
-  const MethodChannel channel = MethodChannel('commander');
+  const MethodChannel channel = MethodChannel('com.anomaly.commander');
 
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

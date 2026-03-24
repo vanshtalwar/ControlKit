@@ -23,7 +23,6 @@ class Commander {
   Commander._();
 
   StreamSubscription? _eventSubscription;
-  ServiceConnectionCallback? _onConnectionChanged;
 
   bool get isSupported => Platform.isAndroid || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
   bool get isMacOS => Platform.isMacOS;
@@ -43,7 +42,6 @@ class Commander {
   }
 
   void setConnectionCallback(ServiceConnectionCallback? callback) {
-    _onConnectionChanged = callback;
     _eventSubscription?.cancel();
 
     if (callback != null) {
@@ -64,7 +62,6 @@ class Commander {
   void dispose() {
     _eventSubscription?.cancel();
     _eventSubscription = null;
-    _onConnectionChanged = null;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -419,7 +416,7 @@ class Commander {
     int duration = 300,
   }) async {
     return _executeGesture('threeFingerSwipe', {
-      'direction': direction,
+      'direction': direction.toLowerCase(),
       'startX': startX,
       'startY': startY,
       'distance': distance,
@@ -504,6 +501,30 @@ class Commander {
   Future<GestureResult> pressVolumeUp() => _executeKeyAction('pressVolumeUp');
   Future<GestureResult> pressVolumeDown() =>
       _executeKeyAction('pressVolumeDown');
+  Future<GestureResult> pressBrightnessUp() {
+    if (!isDesktop) return Future.value(GestureResult.platformNotSupported);
+    return _executeKeyAction('pressBrightnessUp');
+  }
+
+  Future<GestureResult> pressBrightnessDown() {
+    if (!isDesktop) return Future.value(GestureResult.platformNotSupported);
+    return _executeKeyAction('pressBrightnessDown');
+  }
+
+  Future<GestureResult> showWorkspaces() {
+    if (!isDesktop) return Future.value(GestureResult.platformNotSupported);
+    return _executeKeyAction('showWorkspaces');
+  }
+
+  Future<GestureResult> switchWorkspaceLeft() {
+    if (!isDesktop) return Future.value(GestureResult.platformNotSupported);
+    return _executeKeyAction('switchWorkspaceLeft');
+  }
+
+  Future<GestureResult> switchWorkspaceRight() {
+    if (!isDesktop) return Future.value(GestureResult.platformNotSupported);
+    return _executeKeyAction('switchWorkspaceRight');
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // TEXT INPUT
@@ -609,6 +630,10 @@ class Commander {
         return GestureResult.cancelled;
       case 'PERMISSION_DENIED':
         return GestureResult.permissionNotGranted;
+      case 'UNSUPPORTED':
+      case 'UNSUPPORTED_ACTION':
+      case 'NOT_SUPPORTED':
+        return GestureResult.platformNotSupported;
       default:
         return GestureResult.unknownError;
     }

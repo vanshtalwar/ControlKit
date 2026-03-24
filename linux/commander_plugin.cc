@@ -9,6 +9,8 @@
 #include <chrono>
 
 #include <X11/Xlib.h>
+#include <X11/keysym.h>
+#include <X11/XF86keysym.h>
 #include <X11/extensions/XTest.h>
 
 #define COMMANDER_PLUGIN(obj) \
@@ -80,6 +82,38 @@ static void swipe(CommanderPlugin* self, int start_x, int start_y, int end_x, in
   XFlush(display);
 }
 
+static void scroll_mouse(CommanderPlugin* self,
+                         int x,
+                         int y,
+                         int amount,
+                         const gchar* direction) {
+  Display* display = get_x_display(self);
+  if (!display) return;
+
+  move_mouse(self, x, y);
+
+  int button = 0;
+  if (strcmp(direction, "up") == 0) {
+    button = 4;
+  } else if (strcmp(direction, "down") == 0) {
+    button = 5;
+  } else if (strcmp(direction, "left") == 0) {
+    button = 6;
+  } else if (strcmp(direction, "right") == 0) {
+    button = 7;
+  }
+
+  if (button == 0) return;
+
+  int steps = std::max(1, amount / 80);
+  for (int i = 0; i < steps; ++i) {
+    XTestFakeButtonEvent(display, button, True, CurrentTime);
+    XTestFakeButtonEvent(display, button, False, CurrentTime);
+    XFlush(display);
+    std::this_thread::sleep_for(std::chrono::milliseconds(12));
+  }
+}
+
 static void press_key(CommanderPlugin* self, unsigned int keycode) {
   Display* display = get_x_display(self);
   if (!display) return;
@@ -111,13 +145,51 @@ static void press_key_with_mod(CommanderPlugin* self, unsigned int keycode, unsi
   XFlush(display);
 }
 
+static void press_key_combo(CommanderPlugin* self,
+                            const std::vector<KeySym>& modifiers,
+                            KeySym key) {
+  Display* display = get_x_display(self);
+  if (!display) return;
+
+  std::vector<KeyCode> modifier_keycodes;
+  modifier_keycodes.reserve(modifiers.size());
+
+  for (KeySym modifier : modifiers) {
+    KeyCode keycode = XKeysymToKeycode(display, modifier);
+    if (keycode == 0) return;
+    modifier_keycodes.push_back(keycode);
+  }
+
+  KeyCode keycode = XKeysymToKeycode(display, key);
+  if (keycode == 0) return;
+
+  for (KeyCode modifier_keycode : modifier_keycodes) {
+    XTestFakeKeyEvent(display, modifier_keycode, True, CurrentTime);
+    XFlush(display);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+
+  XTestFakeKeyEvent(display, keycode, True, CurrentTime);
+  XFlush(display);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  XTestFakeKeyEvent(display, keycode, False, CurrentTime);
+  XFlush(display);
+  std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+  for (auto it = modifier_keycodes.rbegin(); it != modifier_keycodes.rend(); ++it) {
+    XTestFakeKeyEvent(display, *it, False, CurrentTime);
+    XFlush(display);
+  }
+}
+
 static void input_text(CommanderPlugin* self, const gchar* text) {
   Display* display = get_x_display(self);
   if (!display) return;
   
   for (const gchar* p = text; *p; p++) {
     char c = *p;
-    KeySym keysym = XStringToKeysym(&c);
+    char key_string[2] = {c, '\0'};
+    KeySym keysym = XStringToKeysym(key_string);
     if (keysym == NoSymbol) continue;
     
     KeyCode keycode = XKeysymToKeycode(display, keysym);
@@ -213,7 +285,7 @@ static void commander_plugin_handle_method_call(
     tap_at(self, x, y, duration);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
-  else if (strcmp(method, "swipe") == 0 || strcmp(method, "scroll") == 0 || strcmp(method, "drag") == 0) {
+  else if (strcmp(method, "swipe") == 0 || strcmp(method, "drag") == 0) {
     int startX = (int)get_double(args, "startX", 0);
     int startY = (int)get_double(args, "startY", 0);
     int endX = (int)get_double(args, "endX", 0);
@@ -222,7 +294,21 @@ static void commander_plugin_handle_method_call(
     swipe(self, startX, startY, endX, endY, duration);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
-  else if (strcmp(method, "swipeUp") == 0 || strcmp(method, "scrollUp") == 0) {
+  else if (strcmp(method, "scroll") == 0) {
+    int startX = (int)get_double(args, "startX", 0);
+    int startY = (int)get_double(args, "startY", 0);
+    int endX = (int)get_double(args, "endX", 0);
+    int endY = (int)get_double(args, "endY", 0);
+    int deltaX = endX - startX;
+    int deltaY = endY - startY;
+    int amount = std::max(abs(deltaX), abs(deltaY));
+    const gchar* direction = abs(deltaY) >= abs(deltaX)
+        ? (deltaY < 0 ? "up" : "down")
+        : (deltaX < 0 ? "left" : "right");
+    scroll_mouse(self, startX, startY, amount, direction);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "swipeUp") == 0) {
     if (display) {
       Screen* screen = DefaultScreenOfDisplay(display);
       int startY = (int)get_double(args, "startY", screen->height * 0.75);
@@ -232,7 +318,16 @@ static void commander_plugin_handle_method_call(
     }
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
-  else if (strcmp(method, "swipeDown") == 0 || strcmp(method, "scrollDown") == 0) {
+  else if (strcmp(method, "scrollUp") == 0) {
+    if (display) {
+      Screen* screen = DefaultScreenOfDisplay(display);
+      int startY = (int)get_double(args, "startY", screen->height * 0.75);
+      int distance = (int)get_double(args, "distance", screen->height * 0.5);
+      scroll_mouse(self, screen->width / 2, startY, distance, "up");
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "swipeDown") == 0) {
     if (display) {
       Screen* screen = DefaultScreenOfDisplay(display);
       int startY = (int)get_double(args, "startY", screen->height * 0.25);
@@ -242,7 +337,16 @@ static void commander_plugin_handle_method_call(
     }
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
-  else if (strcmp(method, "swipeLeft") == 0 || strcmp(method, "scrollLeft") == 0) {
+  else if (strcmp(method, "scrollDown") == 0) {
+    if (display) {
+      Screen* screen = DefaultScreenOfDisplay(display);
+      int startY = (int)get_double(args, "startY", screen->height * 0.25);
+      int distance = (int)get_double(args, "distance", screen->height * 0.5);
+      scroll_mouse(self, screen->width / 2, startY, distance, "down");
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "swipeLeft") == 0) {
     if (display) {
       Screen* screen = DefaultScreenOfDisplay(display);
       int startX = (int)get_double(args, "startX", screen->width * 0.75);
@@ -252,13 +356,31 @@ static void commander_plugin_handle_method_call(
     }
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
-  else if (strcmp(method, "swipeRight") == 0 || strcmp(method, "scrollRight") == 0) {
+  else if (strcmp(method, "scrollLeft") == 0) {
+    if (display) {
+      Screen* screen = DefaultScreenOfDisplay(display);
+      int startX = (int)get_double(args, "startX", screen->width * 0.75);
+      int distance = (int)get_double(args, "distance", screen->width * 0.5);
+      scroll_mouse(self, startX, screen->height / 2, distance, "left");
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "swipeRight") == 0) {
     if (display) {
       Screen* screen = DefaultScreenOfDisplay(display);
       int startX = (int)get_double(args, "startX", screen->width * 0.25);
       int distance = (int)get_double(args, "distance", screen->width * 0.5);
       int duration = get_int(args, "duration", 300);
       swipe(self, startX, screen->height / 2, startX + distance, screen->height / 2, duration);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "scrollRight") == 0) {
+    if (display) {
+      Screen* screen = DefaultScreenOfDisplay(display);
+      int startX = (int)get_double(args, "startX", screen->width * 0.25);
+      int distance = (int)get_double(args, "distance", screen->width * 0.5);
+      scroll_mouse(self, startX, screen->height / 2, distance, "right");
     }
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
@@ -279,30 +401,68 @@ static void commander_plugin_handle_method_call(
     swipe(self, startX, startY, endX, endY, dragDuration);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
+  else if (strcmp(method, "threeFingerSwipe") == 0) {
+    const gchar* direction = get_string(args, "direction");
+    if (display) {
+      if (strcmp(direction, "up") == 0 || strcmp(direction, "down") == 0) {
+        press_key(self, XKeysymToKeycode(display, XK_Super_L));
+      } else if (strcmp(direction, "left") == 0) {
+        press_key_combo(self, {XK_Control_L, XK_Alt_L}, XK_Left);
+      } else if (strcmp(direction, "right") == 0) {
+        press_key_combo(self, {XK_Control_L, XK_Alt_L}, XK_Right);
+      }
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
   else if (strcmp(method, "pinch") == 0 || strcmp(method, "zoom") == 0 ||
            strcmp(method, "twoFingerSwipe") == 0 || strcmp(method, "twoFingerTap") == 0 ||
-           strcmp(method, "threeFingerSwipe") == 0 || strcmp(method, "fourFingerSwipe") == 0) {
+           strcmp(method, "fourFingerSwipe") == 0) {
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
   else if (strcmp(method, "pressBack") == 0) {
-    if (display) press_key(self, XKeysymToKeycode(display, XK_BackSpace));
+    if (display) press_key_combo(self, {XK_Alt_L}, XK_Left);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
   else if (strcmp(method, "pressHome") == 0) {
+    if (display) press_key(self, XKeysymToKeycode(display, XK_Super_L));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
   else if (strcmp(method, "pressRecents") == 0) {
     if (display) press_key_with_mod(self, XKeysymToKeycode(display, XK_Tab), XKeysymToKeycode(display, XK_Alt_L));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
-  else if (strcmp(method, "pressNotifications") == 0) {
+  else if (strcmp(method, "showWorkspaces") == 0) {
+    if (display) press_key(self, XKeysymToKeycode(display, XK_Super_L));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "switchWorkspaceLeft") == 0) {
+    if (display) press_key_combo(self, {XK_Control_L, XK_Alt_L}, XK_Left);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "switchWorkspaceRight") == 0) {
+    if (display) press_key_combo(self, {XK_Control_L, XK_Alt_L}, XK_Right);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "pressNotifications") == 0) {
+    response = FL_METHOD_RESPONSE(
+        fl_method_error_response_new(
+            "UNSUPPORTED_ACTION",
+            "pressNotifications is not supported on Linux desktop generically.",
+            nullptr));
   }
   else if (strcmp(method, "pressQuickSettings") == 0) {
-    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+    response = FL_METHOD_RESPONSE(
+        fl_method_error_response_new(
+            "UNSUPPORTED_ACTION",
+            "pressQuickSettings is not supported on Linux desktop generically.",
+            nullptr));
   }
   else if (strcmp(method, "pressPowerDialog") == 0) {
-    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+    response = FL_METHOD_RESPONSE(
+        fl_method_error_response_new(
+            "UNSUPPORTED_ACTION",
+            "pressPowerDialog is not supported on Linux desktop generically.",
+            nullptr));
   }
   else if (strcmp(method, "pressEnter") == 0) {
     if (display) press_key(self, XKeysymToKeycode(display, XK_Return));
@@ -321,9 +481,19 @@ static void commander_plugin_handle_method_call(
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
   else if (strcmp(method, "pressVolumeUp") == 0) {
+    if (display) press_key(self, XKeysymToKeycode(display, XF86XK_AudioRaiseVolume));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
   else if (strcmp(method, "pressVolumeDown") == 0) {
+    if (display) press_key(self, XKeysymToKeycode(display, XF86XK_AudioLowerVolume));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "pressBrightnessUp") == 0) {
+    if (display) press_key(self, XKeysymToKeycode(display, XF86XK_MonBrightnessUp));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
+  }
+  else if (strcmp(method, "pressBrightnessDown") == 0) {
+    if (display) press_key(self, XKeysymToKeycode(display, XF86XK_MonBrightnessDown));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(fl_value_new_bool(true)));
   }
   else if (strcmp(method, "inputText") == 0) {

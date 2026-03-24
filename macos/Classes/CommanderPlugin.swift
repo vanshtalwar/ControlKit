@@ -4,6 +4,13 @@ import Carbon.HIToolbox
 import ApplicationServices
 
 public class CommanderPlugin: NSObject, FlutterPlugin {
+  private enum MediaKey {
+    static let volumeUp: Int32 = 0
+    static let volumeDown: Int32 = 1
+    static let brightnessUp: Int32 = 2
+    static let brightnessDown: Int32 = 3
+  }
+
   private var screenHeight: CGFloat {
     return NSScreen.main?.frame.height ?? 0
   }
@@ -96,7 +103,7 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       performClick(x: x, y: y, duration: duration)
       result(true)
       
-    case "swipe", "scroll", "drag":
+    case "swipe", "drag":
       let startX = getDouble("startX")
       let startY = getDouble("startY")
       let endX = getDouble("endX")
@@ -104,8 +111,23 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       let duration = getInt("duration", 300)
       performSwipe(startX: startX, startY: startY, endX: endX, endY: endY, duration: duration)
       result(true)
+
+    case "scroll":
+      let startX = getDouble("startX")
+      let startY = getDouble("startY")
+      let endX = getDouble("endX")
+      let endY = getDouble("endY")
+      let duration = getInt("duration", 500)
+      performScroll(
+        x: startX,
+        y: startY,
+        deltaX: endX - startX,
+        deltaY: endY - startY,
+        duration: duration
+      )
+      result(true)
       
-    case "swipeUp", "scrollUp":
+    case "swipeUp":
       let screenH = Double(NSScreen.main!.frame.height)
       let screenW = Double(NSScreen.main!.frame.width)
       let startY = getDouble("startY", screenH * 0.75)
@@ -113,8 +135,17 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       let duration = getInt("duration", 300)
       performSwipe(startX: screenW / 2, startY: startY, endX: screenW / 2, endY: startY - distance, duration: duration)
       result(true)
+
+    case "scrollUp":
+      let screenH = Double(NSScreen.main!.frame.height)
+      let screenW = Double(NSScreen.main!.frame.width)
+      let startY = getDouble("startY", screenH * 0.75)
+      let distance = getDouble("distance", screenH * 0.5)
+      let duration = getInt("duration", 500)
+      performScroll(x: screenW / 2, y: startY, deltaX: 0, deltaY: -distance, duration: duration)
+      result(true)
       
-    case "swipeDown", "scrollDown":
+    case "swipeDown":
       let screenH = Double(NSScreen.main!.frame.height)
       let screenW = Double(NSScreen.main!.frame.width)
       let startY = getDouble("startY", screenH * 0.25)
@@ -122,8 +153,17 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       let duration = getInt("duration", 300)
       performSwipe(startX: screenW / 2, startY: startY, endX: screenW / 2, endY: startY + distance, duration: duration)
       result(true)
+
+    case "scrollDown":
+      let screenH = Double(NSScreen.main!.frame.height)
+      let screenW = Double(NSScreen.main!.frame.width)
+      let startY = getDouble("startY", screenH * 0.25)
+      let distance = getDouble("distance", screenH * 0.5)
+      let duration = getInt("duration", 500)
+      performScroll(x: screenW / 2, y: startY, deltaX: 0, deltaY: distance, duration: duration)
+      result(true)
       
-    case "swipeLeft", "scrollLeft":
+    case "swipeLeft":
       let screenH = Double(NSScreen.main!.frame.height)
       let screenW = Double(NSScreen.main!.frame.width)
       let startX = getDouble("startX", screenW * 0.75)
@@ -131,14 +171,32 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       let duration = getInt("duration", 300)
       performSwipe(startX: startX, startY: screenH / 2, endX: startX - distance, endY: screenH / 2, duration: duration)
       result(true)
+
+    case "scrollLeft":
+      let screenH = Double(NSScreen.main!.frame.height)
+      let screenW = Double(NSScreen.main!.frame.width)
+      let startX = getDouble("startX", screenW * 0.75)
+      let distance = getDouble("distance", screenW * 0.5)
+      let duration = getInt("duration", 500)
+      performScroll(x: startX, y: screenH / 2, deltaX: -distance, deltaY: 0, duration: duration)
+      result(true)
       
-    case "swipeRight", "scrollRight":
+    case "swipeRight":
       let screenH = Double(NSScreen.main!.frame.height)
       let screenW = Double(NSScreen.main!.frame.width)
       let startX = getDouble("startX", screenW * 0.25)
       let distance = getDouble("distance", screenW * 0.5)
       let duration = getInt("duration", 300)
       performSwipe(startX: startX, startY: screenH / 2, endX: startX + distance, endY: screenH / 2, duration: duration)
+      result(true)
+
+    case "scrollRight":
+      let screenH = Double(NSScreen.main!.frame.height)
+      let screenW = Double(NSScreen.main!.frame.width)
+      let startX = getDouble("startX", screenW * 0.25)
+      let distance = getDouble("distance", screenW * 0.5)
+      let duration = getInt("duration", 500)
+      performScroll(x: startX, y: screenH / 2, deltaX: distance, deltaY: 0, duration: duration)
       result(true)
       
     case "fling":
@@ -158,28 +216,108 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       performSwipe(startX: startX, startY: startY, endX: endX, endY: endY, duration: dragDuration)
       result(true)
       
-    case "pinch", "zoom", "twoFingerSwipe", "twoFingerTap", "threeFingerSwipe", "fourFingerSwipe":
+    case "threeFingerSwipe":
+      if handleThreeFingerSwipe(direction: getString("direction").lowercased()) {
+        result(true)
+      } else {
+        result(
+          FlutterError(
+            code: "ACTION_FAILED",
+            message: "Failed to perform macOS three-finger workspace shortcut.",
+            details: nil
+          )
+        )
+      }
+
+    case "pinch", "zoom", "twoFingerSwipe", "twoFingerTap", "fourFingerSwipe":
       result(true)
       
     case "pressBack":
-      pressKey(keyCode: CGKeyCode(kVK_Delete))
+      pressKey(keyCode: CGKeyCode(kVK_ANSI_LeftBracket), flags: .maskCommand)
       result(true)
       
     case "pressHome":
-      result(true)
+      result(
+        FlutterError(
+          code: "UNSUPPORTED_ACTION",
+          message: "pressHome is not supported on macOS.",
+          details: nil
+        )
+      )
       
     case "pressRecents":
-      pressKey(keyCode: CGKeyCode(kVK_Tab), flags: CGEventFlags.maskCommand)
+      pressKey(keyCode: CGKeyCode(kVK_Tab), flags: .maskCommand)
       result(true)
+
+    case "showWorkspaces":
+      if pressSystemEventsKeyCode(126, modifiers: ["control down"]) {
+        result(true)
+      } else {
+        result(
+          FlutterError(
+            code: "ACTION_FAILED",
+            message: "Failed to open Mission Control on macOS.",
+            details: nil
+          )
+        )
+      }
+
+    case "switchWorkspaceLeft":
+      if pressSystemEventsKeyCode(123, modifiers: ["control down"]) {
+        result(true)
+      } else {
+        result(
+          FlutterError(
+            code: "ACTION_FAILED",
+            message: "Failed to switch workspace left on macOS.",
+            details: nil
+          )
+        )
+      }
+
+    case "switchWorkspaceRight":
+      if pressSystemEventsKeyCode(124, modifiers: ["control down"]) {
+        result(true)
+      } else {
+        result(
+          FlutterError(
+            code: "ACTION_FAILED",
+            message: "Failed to switch workspace right on macOS.",
+            details: nil
+          )
+        )
+      }
       
     case "pressNotifications":
-      result(true)
+      result(
+        FlutterError(
+          code: "UNSUPPORTED_ACTION",
+          message: "pressNotifications is not supported on macOS.",
+          details: nil
+        )
+      )
       
     case "pressQuickSettings":
-      result(true)
+      if openControlCenter() {
+        result(true)
+      } else {
+        result(
+          FlutterError(
+            code: "ACTION_FAILED",
+            message: "Failed to open macOS Control Center.",
+            details: nil
+          )
+        )
+      }
       
     case "pressPowerDialog":
-      result(true)
+      result(
+        FlutterError(
+          code: "UNSUPPORTED_ACTION",
+          message: "pressPowerDialog is not supported on macOS.",
+          details: nil
+        )
+      )
       
     case "pressEnter":
       pressKey(keyCode: CGKeyCode(kVK_Return))
@@ -198,11 +336,19 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       result(true)
       
     case "pressVolumeUp":
-      pressKey(keyCode: CGKeyCode(kVK_VolumeUp))
+      pressMediaKey(MediaKey.volumeUp)
       result(true)
       
     case "pressVolumeDown":
-      pressKey(keyCode: CGKeyCode(kVK_VolumeDown))
+      pressMediaKey(MediaKey.volumeDown)
+      result(true)
+
+    case "pressBrightnessUp":
+      pressMediaKey(MediaKey.brightnessUp)
+      result(true)
+
+    case "pressBrightnessDown":
+      pressMediaKey(MediaKey.brightnessDown)
       result(true)
       
     case "inputText":
@@ -211,11 +357,11 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       result(true)
       
     case "pasteText":
-      pressKey(keyCode: CGKeyCode(kVK_ANSI_V), flags: CGEventFlags.maskCommand)
+      pressKey(keyCode: CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
       result(true)
       
     case "clearText":
-      pressKey(keyCode: CGKeyCode(kVK_ANSI_A), flags: CGEventFlags.maskCommand)
+      pressKey(keyCode: CGKeyCode(kVK_ANSI_A), flags: .maskCommand)
       Thread.sleep(forTimeInterval: 0.05)
       pressKey(keyCode: CGKeyCode(kVK_Delete))
       result(true)
@@ -231,6 +377,21 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func handleThreeFingerSwipe(direction: String) -> Bool {
+    switch direction {
+    case "up":
+      return pressSystemEventsKeyCode(126, modifiers: ["control down"])
+    case "left":
+      return pressSystemEventsKeyCode(123, modifiers: ["control down"])
+    case "right":
+      return pressSystemEventsKeyCode(124, modifiers: ["control down"])
+    case "down":
+      return pressSystemEventsKeyCode(125, modifiers: ["control down"])
+    default:
+      return false
     }
   }
   
@@ -279,6 +440,33 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
     let upEvent = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: endPoint, mouseButton: .left)
     upEvent?.post(tap: CGEventTapLocation.cghidEventTap)
   }
+
+  private func performScroll(x: Double, y: Double, deltaX: Double, deltaY: Double, duration: Int) {
+    let steps = max(1, min(20, duration / 25))
+    let stepDelay = Double(max(duration, 1)) / Double(steps * 1000)
+    let verticalPerStep = Int(round(-deltaY / Double(steps) / 10.0))
+    let horizontalPerStep = Int(round(deltaX / Double(steps) / 10.0))
+
+    let point = CGPoint(x: x, y: convertY(y))
+    CGWarpMouseCursorPosition(point)
+
+    for _ in 0..<steps {
+      guard let scrollEvent = CGEvent(
+        scrollWheelEvent2Source: nil,
+        units: .line,
+        wheelCount: 2,
+        wheel1: Int32(verticalPerStep),
+        wheel2: Int32(horizontalPerStep),
+        wheel3: 0
+      ) else {
+        continue
+      }
+
+      scrollEvent.location = point
+      scrollEvent.post(tap: .cghidEventTap)
+      Thread.sleep(forTimeInterval: stepDelay)
+    }
+  }
   
   private func pressKey(keyCode: CGKeyCode, flags: CGEventFlags = []) {
     let source = CGEventSource(stateID: .combinedSessionState)
@@ -296,6 +484,152 @@ public class CommanderPlugin: NSObject, FlutterPlugin {
       event.flags = flags
       event.post(tap: CGEventTapLocation.cghidEventTap)
     }
+  }
+
+  private func flags(for modifierKeyCodes: [CGKeyCode]) -> CGEventFlags {
+    var flags: CGEventFlags = []
+
+    for keyCode in modifierKeyCodes {
+      switch Int(keyCode) {
+      case kVK_Command, kVK_RightCommand:
+        flags.insert(.maskCommand)
+      case kVK_Shift, kVK_RightShift:
+        flags.insert(.maskShift)
+      case kVK_Control, kVK_RightControl:
+        flags.insert(.maskControl)
+      case kVK_Option, kVK_RightOption:
+        flags.insert(.maskAlternate)
+      default:
+        break
+      }
+    }
+
+    return flags
+  }
+
+  private func pressKeyChord(modifierKeyCodes: [CGKeyCode], keyCode: CGKeyCode) {
+    let source = CGEventSource(stateID: .combinedSessionState)
+    var activeModifierKeyCodes: [CGKeyCode] = []
+
+    for modifierKeyCode in modifierKeyCodes {
+      let modifierDownEvent = CGEvent(
+        keyboardEventSource: source,
+        virtualKey: modifierKeyCode,
+        keyDown: true
+      )
+      activeModifierKeyCodes.append(modifierKeyCode)
+      modifierDownEvent?.flags = flags(for: activeModifierKeyCodes)
+      modifierDownEvent?.post(tap: .cghidEventTap)
+      Thread.sleep(forTimeInterval: 0.01)
+    }
+
+    let keyDownEvent = CGEvent(
+      keyboardEventSource: source,
+      virtualKey: keyCode,
+      keyDown: true
+    )
+    keyDownEvent?.flags = flags(for: activeModifierKeyCodes)
+    keyDownEvent?.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.08)
+
+    let keyUpEvent = CGEvent(
+      keyboardEventSource: source,
+      virtualKey: keyCode,
+      keyDown: false
+    )
+    keyUpEvent?.flags = flags(for: activeModifierKeyCodes)
+    keyUpEvent?.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.01)
+
+    for modifierKeyCode in modifierKeyCodes.reversed() {
+      let modifierUpEvent = CGEvent(
+        keyboardEventSource: source,
+        virtualKey: modifierKeyCode,
+        keyDown: false
+      )
+      modifierUpEvent?.flags = flags(for: activeModifierKeyCodes)
+      modifierUpEvent?.post(tap: .cghidEventTap)
+      activeModifierKeyCodes.removeAll { $0 == modifierKeyCode }
+    }
+  }
+
+  private func pressMediaKey(_ key: Int32) {
+    postMediaKey(key, isDown: true)
+    Thread.sleep(forTimeInterval: 0.02)
+    postMediaKey(key, isDown: false)
+  }
+
+  private func openControlCenter() -> Bool {
+    let script = """
+    tell application "System Events"
+      tell process "ControlCenter"
+        repeat with theItem in every menu bar item of menu bar 1
+          try
+            set itemDescription to description of theItem
+            if itemDescription is "Control Center" or itemDescription is "Control Centre" then
+              click theItem
+              return true
+            end if
+          end try
+        end repeat
+        return false
+      end tell
+    end tell
+    """
+
+    var error: NSDictionary?
+    let appleScript = NSAppleScript(source: script)
+    let result = appleScript?.executeAndReturnError(&error)
+    if error != nil {
+      return false
+    }
+    return result?.booleanValue ?? false
+  }
+
+  private func pressSystemEventsKeyCode(_ keyCode: Int, modifiers: [String]) -> Bool {
+    let modifierClause: String
+    if modifiers.isEmpty {
+      modifierClause = ""
+    } else if modifiers.count == 1 {
+      modifierClause = " using \(modifiers[0])"
+    } else {
+      modifierClause = " using {\(modifiers.joined(separator: ", "))}"
+    }
+
+    let script = """
+    tell application "System Events"
+      key code \(keyCode)\(modifierClause)
+      return true
+    end tell
+    """
+
+    var error: NSDictionary?
+    let appleScript = NSAppleScript(source: script)
+    let result = appleScript?.executeAndReturnError(&error)
+    if error != nil {
+      return false
+    }
+    return result?.booleanValue ?? false
+  }
+
+  private func postMediaKey(_ key: Int32, isDown: Bool) {
+    let state = isDown ? 0xA00 : 0xB00
+    let flags = NSEvent.ModifierFlags(rawValue: UInt(state))
+    let data1 = Int((key << 16) | Int32(state))
+
+    let event = NSEvent.otherEvent(
+      with: .systemDefined,
+      location: .zero,
+      modifierFlags: flags,
+      timestamp: 0,
+      windowNumber: 0,
+      context: nil,
+      subtype: 8,
+      data1: data1,
+      data2: -1
+    )
+
+    event?.cgEvent?.post(tap: .cghidEventTap)
   }
   
   private func inputText(_ text: String) {

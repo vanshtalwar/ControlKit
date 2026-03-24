@@ -1,555 +1,992 @@
 # Commander
+<img src="images/commander.png" alt="Commander" width="400"/>
+Commander is a Flutter plugin for automation-style input control across Android and desktop platforms. It exposes a single Dart API for:
 
-A powerful Flutter plugin for device accessibility control and automation. Commander provides rich, functional, and generic APIs, streams, and utilities that enable developers to implement accessibility controls and device automation features across multiple platforms.
+- pointer gestures such as tap, swipe, drag, fling, and scroll
+- keyboard and system navigation actions
+- desktop workspace switching and media controls
+- Android accessibility tree lookup and node interaction
+- screen information and platform capability checks
+
+This README is intentionally detailed. It describes what each API does, how the current implementation works on each platform, when an API will not work, and what behavior you should expect before shipping it in a real app.
+
+## What Commander Is
+
+Commander is useful when your app needs to:
+
+- automate testing or internal tools on device or desktop
+- trigger system-level navigation or shortcut flows
+- simulate pointer or keyboard interactions
+- build accessibility-assistive utilities
+- inspect and interact with Android accessibility nodes
+
+Commander is not a guaranteed cross-platform abstraction for every OS shell feature. Some APIs map cleanly across platforms, while others intentionally map to the nearest platform-specific behavior.
+
+## Development
+commander is mostly written using advanced LLM prompting techniques, with some manual code review and testing. The project is a proof of concept for how LLMs can be used to generate complex cross-platform code with a single shared API surface.
 
 ## Platform Support
 
-| Platform | Support Level | Implementation |
-|----------|---------------|----------------|
-| **Android** | ✅ Full | Accessibility Service with gesture simulation, key events, text input, node interaction |
-| **macOS** | ✅ Full | CGEvent (Quartz) for mouse/keyboard injection, requires Accessibility permission |
-| **Windows** | ✅ Full | SendInput API for mouse/keyboard injection |
-| **Linux** | ✅ Full | XTest extension for mouse/keyboard injection |
+| Platform | Status | Implementation | Notes |
+|----------|--------|----------------|-------|
+| `Android` | Strongest support | Accessibility Service | Full gesture + node APIs, permission required |
+| `macOS` | Broad desktop support | Quartz `CGEvent` + `System Events` UI scripting | Accessibility permission required, some system actions depend on user shortcut settings |
+| `Windows` | Broad desktop support | `SendInput` + monitor APIs | Some shell actions are shortcut-based |
+| `Linux` | Broad desktop support on X11 | X11 + XTest | X11/XWayland only, desktop-environment-dependent shell actions |
+| `iOS` | Not supported | N/A | `isSupported == false` |
 
----
+## Feature Overview
 
-## Features
+### Shared APIs
 
-### All Platforms
+- `tap`, `doubleTap`, `longPress`
+- `swipe`, `swipeUp`, `swipeDown`, `swipeLeft`, `swipeRight`
+- `scroll`, `scrollUp`, `scrollDown`, `scrollLeft`, `scrollRight`
+- `fling`, `drag`, `dragAndDrop`
+- `pressBack`, `pressHome`, `pressRecents`
+- `pressNotifications`, `pressQuickSettings`, `pressPowerDialog`
+- `pressEnter`, `pressTab`, `pressEscape`, `pressDelete`
+- `pressVolumeUp`, `pressVolumeDown`
+- `getScreenSize`
+- `inputText`, `pasteText`, `clearText`
+- service/permission helpers
 
-- **Touch/Mouse Gestures**: tap, double tap, long press, swipe, scroll, fling
-- **Multi-touch Gestures**: pinch, zoom, two-finger swipe/tap (platform-dependent)
-- **Drag Operations**: drag, drag and drop
-- **Navigation Keys**: back, home, recents, notifications, quick settings
-- **Text Input**: input text, paste, clear
-- **Screen Info**: get screen dimensions and density
+### Desktop-focused APIs
 
-### Android Only
+- `pressBrightnessUp`, `pressBrightnessDown`
+- `showWorkspaces`
+- `switchWorkspaceLeft`
+- `switchWorkspaceRight`
+- desktop wheel / touchpad-style scrolling
 
-- **Node Interaction**: find and click UI elements by ID or text
-- **Accessibility Tree**: access the full UI node hierarchy
-- **Event Streams**: listen for service connection state changes
-- **Multi-finger gestures**: three/four-finger swipes
+### Android-only APIs
+
+- `getRootInActiveWindow`
+- `clickNodeById`
+- `clickNodeByText`
+- `findNodesByText`
+- `findNodesById`
+- the most meaningful implementations of `pinch`, `zoom`, `twoFingerSwipe`, `twoFingerTap`, `threeFingerSwipe`, and `fourFingerSwipe`
 
 ---
 
 ## Installation
 
-Add `commander` to your `pubspec.yaml`:
+Add Commander to `pubspec.yaml`:
 
 ```yaml
 dependencies:
   commander: ^0.1.0
 ```
 
-Then run:
+Then install packages:
 
 ```bash
 flutter pub get
 ```
 
+Import it:
+
+```dart
+import 'package:commander/commander.dart';
+```
+
 ---
 
-# Platform Setup
+## Quick Start
 
-## Android Setup
+The `Commander` API is exposed as a singleton:
 
-### 1. Understanding Android Accessibility Service
+```dart
+final commander = Commander.instance;
+```
 
-The Android Accessibility Service allows apps to assist users with disabilities by providing enhanced interaction capabilities. Commander uses this service to enable:
+Typical startup flow:
 
-- **Gesture simulation**: Perform touch gestures programmatically
-- **Global actions**: Trigger system navigation (back, home, recents)
-- **UI tree access**: Read and interact with UI elements
-- **Text input**: Input text into focused fields
+```dart
+final commander = Commander.instance;
 
-> **⚠️ Important**: Accessibility services require explicit user consent. Users must manually enable the service in Settings > Accessibility.
+if (!commander.isSupported) {
+  print('Commander is not supported on this platform');
+  return;
+}
 
-### 2. Required Permissions
+if (!await commander.isPermissionGranted()) {
+  await commander.requestPermission();
+}
 
-Add this permission to your app's `android/app/src/main/AndroidManifest.xml`:
+final info = await commander.getScreenSize();
+print('Screen info: ${info?.width} x ${info?.height}');
+```
+
+---
+
+## Mental Model
+
+Commander does not implement every method the same way on every OS.
+
+- On Android, many methods map to Accessibility Service gestures or global actions.
+- On macOS, pointer and key injection mostly use Quartz events, while some shell features such as Control Center or workspace shortcuts use `System Events` UI scripting or keyboard shortcuts.
+- On Windows, Commander uses `SendInput` for pointer and keyboard events and monitor APIs for brightness where available.
+- On Linux, Commander uses X11/XTest. Shell-level actions vary more by desktop environment than on other platforms.
+
+If you call an API that is not supported on the current platform, Commander returns `GestureResult.platformNotSupported`.
+
+---
+
+## Result Semantics
+
+Most interactive APIs return `Future<GestureResult>`.
+
+| Result | Meaning |
+|--------|---------|
+| `GestureResult.success` | The platform backend accepted the request |
+| `GestureResult.cancelled` | Gesture was interrupted or cancelled |
+| `GestureResult.serviceNotRunning` | Android accessibility service is not active |
+| `GestureResult.permissionNotGranted` | Required accessibility/input permission is missing |
+| `GestureResult.platformNotSupported` | The API is unsupported on the current platform |
+| `GestureResult.unknownError` | Platform code returned an unexpected failure |
+
+Important: `success` means the native layer accepted the request. It does not guarantee the target application or shell reacted exactly the way you expected. Shell shortcuts, focus state, desktop environment, and OS settings still matter.
+
+## Real-time Events and Acknowledgements
+
+Commander currently has two different kinds of feedback:
+
+1. Immediate method acknowledgement through the returned `Future<GestureResult>`
+2. A lightweight connection/service event stream through `connectionStream` and `setConnectionCallback()`
+
+What Commander does **not** currently provide is a real-time per-action event stream such as:
+
+- "tap completed"
+- "scroll was applied by the target app"
+- "workspace switch succeeded"
+- "Control Center opened"
+- "target UI changed after the event"
+
+That means:
+
+- `GestureResult.success` only tells you that the native layer accepted the request
+- it does not mean the operating system visually changed state
+- it does not mean the target application received focus or responded as expected
+- it does not provide post-action telemetry from the platform
+
+Today, if you need to know whether something really happened after an action, you must verify it at a higher layer, for example by:
+
+- checking your own app state
+- reading Android accessibility nodes again
+- observing screen/UI changes in your own app
+- combining Commander with app-specific assertions or external automation checks
+
+Current event support:
+
+- `connectionStream`: emits service/connection-style availability events
+- `setConnectionCallback()`: convenience wrapper around the event stream
+
+Current non-support:
+
+- no per-gesture completion event stream
+- no per-key-event callback stream
+- no desktop shell-state change stream
+- no built-in "action receipt" object beyond `GestureResult`
+
+---
+
+## Platform Setup
+
+## Android
+
+### How it works
+
+Commander uses an Android Accessibility Service to:
+
+- dispatch gestures
+- perform global actions such as Back/Home/Recents
+- inspect the accessibility node tree
+- click or query nodes by text or ID
+
+### What is required
+
+- the user must explicitly enable the accessibility service
+- you should guide the user to Accessibility settings if permission is not granted
+
+Example:
+
+```dart
+final commander = Commander.instance;
+
+if (!await commander.isPermissionGranted()) {
+  await commander.openAccessibilitySettings();
+}
+```
+
+### Recommended manifest permission
 
 ```xml
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    
-    <application ...>
-        ...
-    </application>
 </manifest>
 ```
 
-### 3. Automatic Configuration
+### Best practices
 
-Commander automatically includes the required accessibility service configuration. No manual AndroidManifest.xml modification is needed.
+1. Always check `isPermissionGranted()` before interactive actions.
+2. If you use node APIs, expect UI layout changes to break selectors over time.
+3. Prefer text entry only when the target field is focused.
+4. Test on different Android versions because gesture and global-action behavior can vary.
 
-### 4. User Permission Flow
+### Where Android APIs may fail
 
-```dart
-import 'package:commander/commander.dart';
+- service disabled by user
+- target UI changed
+- another gesture or overlay interrupted the accessibility gesture
+- device policy or OEM customization blocks certain global actions
 
-final commander = Commander.instance;
+## macOS
 
-if (!await commander.isPermissionGranted()) {
-    await commander.openAccessibilitySettings();
-}
+### How it works
+
+Commander uses a mix of:
+
+- Quartz `CGEvent` for pointer and keyboard injection
+- `System Events` UI scripting for some shell-level actions such as:
+  - `pressQuickSettings()` opening Control Center
+  - workspace-related shortcuts such as `showWorkspaces()` and `threeFingerSwipe(...)`
+
+### What is required
+
+macOS will not allow Commander to work correctly without Accessibility permission:
+
+- System Settings -> Privacy & Security -> Accessibility
+- add the host app and enable it
+
+If your macOS app is sandboxed, you may also need appropriate entitlements depending on your setup.
+
+### Coordinate system
+
+Commander expects Flutter-style top-left coordinates. The plugin converts them internally for macOS.
+
+```text
+Flutter / Commander: (0, 0) = top-left
+macOS native APIs:   (0, 0) = bottom-left
 ```
 
-### Android Best Practices
+### macOS behavior notes
 
-1. **Always check permission first**: Users must manually enable the service
-2. **Handle service disconnections**: The service can be disabled at any time
-3. **Use appropriate gesture durations**: 
-   - Tap: 50-100ms
-   - Swipe: 200-400ms
-   - Long press: 500-1000ms
-4. **Account for screen density**: Use `ScreenInfo` for dp/sp conversions
-5. **Test on different devices**: Screen sizes and densities vary
+- `pressBack()` maps to `Command + [`
+- `pressRecents()` maps to `Command + Tab`
+- `pressQuickSettings()` opens macOS Control Center via UI scripting
+- `showWorkspaces()` and workspace switching use control-arrow style shortcuts through `System Events`
+- `threeFingerSwipe(up/down/left/right)` on macOS is implemented as a shell shortcut mapping, not true low-level trackpad finger synthesis
 
-#### Android Common Issues
+### macOS limitations
 
-| Issue | Solution |
-|-------|----------|
-| "Service not running" error | Guide user to enable service in Settings > Accessibility |
-| Gesture cancelled | Another gesture interrupted; wait and retry |
-| Node not found | UI may have changed; refresh accessibility tree |
-| Text input fails | Ensure input field is focused first |
+- `pressHome()` is not supported
+- `pressNotifications()` is not supported
+- `pressPowerDialog()` is not supported
+- node APIs are not supported
+- multi-touch APIs do not behave like true hardware touchpad gestures
+- Mission Control and workspace APIs depend on the user's current macOS keyboard shortcut settings
+- Control Center opening depends on the menu bar item being exposed to Accessibility/UI scripting
 
----
+## Windows
 
-## macOS Setup
+### How it works
 
-### 1. Understanding macOS Input Injection
+Commander uses:
 
-macOS uses **Quartz Event Services** (`CGEvent`) for input injection. This is the system-level API that allows programmatic control of mouse and keyboard.
+- `SendInput` for mouse and keyboard injection
+- monitor brightness APIs for brightness control where the display supports them
 
-### 2. Required Permissions (CRITICAL)
+### What is required
 
-macOS has strict security via **TCC (Transparency, Consent, and Control)**. Your app **will not work** without:
+No special permission is usually needed for normal desktop apps. However:
 
-**Accessibility Permission:**
-- System Settings → Privacy & Security → Accessibility
-- Your app must be added to the allowed apps list
+- elevated/UAC apps may ignore normal input injection
+- secure desktop surfaces such as UAC prompts are not controllable
 
-### 3. Entitlements
+### Windows behavior notes
 
-Add to your `macos/Runner/DebugProfile.entitlements` and `Release.entitlements`:
+- `pressHome()` maps to the Start key
+- `pressRecents()` maps to `Win + Tab`
+- `pressNotifications()` maps to `Win + N`
+- `pressQuickSettings()` maps to `Win + A`
+- `threeFingerSwipe(up/down)` maps to Task View-style behavior
+- `threeFingerSwipe(left/right)` maps to `Ctrl + Win + Left/Right`
+- `scroll()` and directional scroll helpers use real vertical or horizontal wheel events
 
-```xml
-<key>com.apple.security.app-sandbox</key>
-<false/>
-<key>com.apple.security.device.input-monitoring</key>
-<true/>
-```
+### Windows limitations
 
-Or if not using sandbox:
-```xml
-<key>com.apple.security.app-sandbox</key>
-<false/>
-```
+- multi-touch APIs are not true multi-touch
+- node APIs are not supported
+- `pressPowerDialog()` is intentionally unsupported to avoid unsafe desktop behavior
+- brightness control only works when the monitor stack exposes supported brightness controls
 
-### 4. Check Permission in Code
+## Linux
 
-```dart
-final commander = Commander.instance;
+### How it works
 
-if (!await commander.isPermissionGranted()) {
-    // Opens System Settings → Privacy & Security → Accessibility
-    await commander.openAccessibilitySettings();
-}
-```
+Commander uses:
 
-### 5. Coordinate System
+- X11 display access
+- XTest for synthetic mouse and keyboard input
 
-**Important**: macOS uses a **bottom-left origin** coordinate system. Commander automatically converts coordinates internally, so you can use top-left origin (same as Flutter) when calling APIs.
+### What is required
 
-```
-Flutter/Commander: (0,0) = top-left
-macOS Native:      (0,0) = bottom-left
-```
+Linux desktop support currently means X11 or XWayland.
 
-### macOS Key Codes
-
-macOS uses hardware key codes, not characters:
-
-| Key | Code |
-|-----|------|
-| Return | 36 |
-| Tab | 48 |
-| Space | 49 |
-| Delete | 51 |
-| Escape | 53 |
-| A-Z | 0-25 |
-| 0-9 | 29, 18-23, 26-28 |
-
-### macOS Limitations
-
-- Multi-finger gestures are simulated but may not work identically to trackpad
-- Node interaction (accessibility tree) is not available
-- `pressHome`, `pressNotifications`, `pressQuickSettings`, `pressPowerDialog` are not available
-
----
-
-## Windows Setup
-
-### 1. Understanding Windows Input Injection
-
-Windows uses the **SendInput API** for input injection. This is the modern, reliable method for both mouse and keyboard simulation.
-
-### 2. No Special Permissions Required
-
-Unlike macOS/Android, Windows does not require special permissions for input injection in most cases.
-
-### 3. UAC and Elevated Apps
-
-Input injection may be **blocked** when:
-- Target app is running as Administrator (UAC elevated)
-- Windows is on the Secure Desktop (login screen, UAC prompt)
-
-**Solution**: Run your app as Administrator if you need to control elevated apps.
-
-### 4. Coordinate System
-
-Windows uses **absolute coordinates** scaled to 0-65535 range internally. Commander handles this conversion automatically.
-
-### 5. Multi-Monitor Support
-
-Commander works with multi-monitor setups. Coordinates are relative to the primary monitor's top-left corner.
-
-### Windows Key Codes
-
-| Key | Virtual Key Code |
-|-----|-----------------|
-| Back | 0x08 |
-| Tab | 0x09 |
-| Return | 0x0D |
-| Shift | 0x10 |
-| Control | 0x11 |
-| Alt | 0x12 |
-| Escape | 0x1B |
-| Space | 0x20 |
-| Left | 0x25 |
-| Up | 0x26 |
-| Right | 0x27 |
-| Down | 0x28 |
-| A-Z | 0x41-0x5A |
-| 0-9 | 0x30-0x39 |
-
-### Windows Limitations
-
-- Multi-finger gestures are not supported
-- Node interaction is not available
-- `pressHome` opens Start Menu (simulates Win key)
-- `pressRecents` opens Task View (Win+Tab)
-
----
-
-## Linux Setup
-
-### 1. Understanding Linux Input Injection
-
-Linux uses the **XTest extension** (part of X11) for input injection. This is the standard method for simulating mouse and keyboard input on X11-based systems.
-
-### 2. Dependencies
-
-Ensure X11 development libraries are installed:
+Install the X11 development libraries when building locally:
 
 ```bash
-# Ubuntu/Debian
+# Ubuntu / Debian
 sudo apt-get install libx11-dev libxtst-dev
 
 # Fedora
 sudo dnf install libX11-devel libXtst-devel
 
-# Arch Linux
+# Arch
 sudo pacman -S libx11 libxtst
 ```
 
-### 3. Wayland Note
+### Linux behavior notes
 
-Commander currently supports **X11 only**. On Wayland systems:
-- XWayland apps can be controlled
-- Native Wayland apps cannot be controlled via XTest
+- `pressBack()` maps to `Alt + Left`
+- `pressHome()` maps to the Super key / launcher
+- `pressRecents()` maps to `Alt + Tab`
+- `threeFingerSwipe(left/right)` maps to `Ctrl + Alt + Left/Right`
+- `threeFingerSwipe(up/down)` maps to the Super key behavior of the current desktop environment
+- scroll helpers use wheel-button emulation (`4/5/6/7`) on X11
 
-### 4. No Special Permissions Required
+### Linux limitations
 
-XTest extension works without special permissions for the user's own session.
-
-### Linux Limitations
-
-- Multi-finger gestures are not supported
-- Node interaction is not available
-- `pressHome` is not available
-- `pressNotifications`, `pressQuickSettings`, `pressPowerDialog` are not available
-- Volume keys depend on desktop environment
+- Wayland-native applications are not supported through XTest
+- node APIs are not supported
+- `pressNotifications()`, `pressQuickSettings()`, and `pressPowerDialog()` are intentionally unsupported as generic Linux shell actions
+- volume and brightness keys depend on the active desktop environment and current key bindings
 
 ---
 
-# Usage
+## Core Usage Patterns
 
-## Basic Setup
+## Basic lifecycle
 
 ```dart
-import 'package:commander/commander.dart';
-
 final commander = Commander.instance;
 
-// Check platform support
-if (commander.isSupported) {
-    print('Commander is supported');
-}
-
-// Listen for service connection changes
 commander.setConnectionCallback((connected) {
-    print('Service ${connected ? "connected" : "disconnected"}');
+  print('Commander connection: $connected');
 });
+
+// ... use commander ...
+
+commander.dispose();
 ```
 
-## Permission Management
+### `connectionStream` and `setConnectionCallback()`
+
+These APIs are mainly useful on Android where service state is meaningful. Desktop platforms currently emit a connected-style event when the event stream is listened to, but desktop "service" semantics are much lighter than Android accessibility service lifecycle.
+
+These APIs are not action telemetry APIs. They do not tell you whether `tap()`, `pressRecents()`, `showWorkspaces()`, or any other action actually caused a visible platform change.
+
+### `isServiceRunning()`
+
+- Android: meaningful, checks accessibility service availability
+- macOS / Windows: effectively always available when plugin is loaded
+- Linux: true when an X display is available
+
+Use it as an Android readiness check first, and as a light capability signal on desktop.
+
+## Permission flow
 
 ```dart
-// Check if permission is granted
-final hasPermission = await commander.isPermissionGranted();
+final granted = await commander.isPermissionGranted();
 
-// Request permission (opens settings)
-if (!hasPermission) {
-    await commander.openAccessibilitySettings();
+if (!granted) {
+  final opened = await commander.requestPermission();
+  print('Settings opened: $opened');
 }
-
-// Check if service is running (Android only)
-final isRunning = await commander.isServiceRunning();
 ```
 
-## Screen Information
+Behavior:
+
+- Android: checks accessibility service permission state
+- macOS: checks Accessibility trust state
+- Windows: generally returns true
+- Linux: currently reflects X display availability more than a true permission model
+
+## Screen information
 
 ```dart
-final screenInfo = await commander.getScreenSize();
-if (screenInfo != null) {
-    print('Screen: ${screenInfo.width}x${screenInfo.height}');
-    print('Density: ${screenInfo.density}');
-    
-    // Convert units
-    final pixels = screenInfo.dpToPx(16);
-    final textPixels = screenInfo.spToPx(14);
+final info = await commander.getScreenSize();
+
+if (info != null) {
+  print(info.width);
+  print(info.height);
+  print(info.density);
 }
 ```
 
-## Touch/Mouse Gestures
+`ScreenInfo` is useful for:
+
+- picking gesture coordinates
+- converting dp/sp style units
+- centering demo actions on the screen
+
+---
+
+## Gesture APIs
+
+## Single-point actions
+
+### `tap(x, y, {duration})`
+
+Performs a simple click/tap at a screen coordinate.
+
+Use when:
+
+- activating a button or control at a known screen location
+- simulating a simple desktop click
+- driving a predictable Android UI element by coordinates
+
+### `doubleTap(x, y, {delay})`
+
+Performs two taps/clicks in sequence.
+
+Use when:
+
+- opening desktop files/items
+- triggering double-tap behavior in custom UIs
+
+### `longPress(x, y, {duration})`
+
+Holds the pointer at a location before releasing.
+
+Use when:
+
+- opening context actions
+- simulating press-and-hold interaction
+
+## Motion gestures
+
+### `swipe(startX, startY, endX, endY, {duration})`
+
+Performs a drag-like directional motion between two points.
+
+On desktop this is pointer movement with button hold semantics. On Android it maps to accessibility gesture dispatch.
+
+### `swipeUp/down/left/right({distance, duration, startX/startY})`
+
+Convenience wrappers around directional swipe motions.
+
+Use when:
+
+- you want directional behavior without computing coordinates manually
+- you want a quick gesture based on screen center or an inferred start point
+
+### `fling(startX, startY, endX, endY, {duration})`
+
+A faster motion than `swipe()`. Good for momentum-style interactions.
+
+### `drag(startX, startY, endX, endY, {duration})`
+
+Explicit drag motion with the pointer held down.
+
+### `dragAndDrop(startX, startY, endX, endY, {holdDuration, dragDuration})`
+
+For APIs that conceptually represent pick-up and move behavior.
+
+Note: the current desktop implementations are focused on practical drag behavior. `holdDuration` exists in the Dart API, but do not assume every native implementation uses it as a distinct pre-drag pause.
+
+## Scroll APIs
+
+### `scroll(startX, startY, endX, endY, {duration})`
+
+Represents scrolling intent rather than drag intent.
+
+Current platform behavior:
+
+- Android: handled through gesture-style movement
+- macOS: emits wheel-style scroll events
+- Windows: emits vertical or horizontal wheel events
+- Linux: emits X11 wheel/button scroll events
+
+This means `scroll()` on desktop is better for:
+
+- wheel scrolling a list
+- trackpad-like two-finger vertical or horizontal movement
+- horizontal scrollers or carousels
+
+### `scrollUp/down/left/right({distance, duration, startX/startY})`
+
+Directional convenience wrappers for `scroll()`.
+
+These are often the best desktop-friendly "mouse wheel" or "touchpad scroll" entry points.
+
+## Multi-touch APIs
+
+### `pinch(centerX, centerY, {distance, duration})`
+### `zoom(centerX, centerY, {distance, duration})`
+### `twoFingerSwipe(...)`
+### `twoFingerTap(...)`
+### `threeFingerSwipe(...)`
+### `fourFingerSwipe(...)`
+
+These methods exist across the shared Dart API, but support is highly platform-specific.
+
+Practical meaning by platform:
+
+- Android: strongest support, especially for accessibility gesture semantics
+- macOS: `threeFingerSwipe()` is mapped to workspace/app-overview shortcuts, not true low-level trackpad finger injection
+- Windows: `threeFingerSwipe()` is a shell shortcut mapping, not physical touchpad synthesis
+- Linux: `threeFingerSwipe()` maps to shell shortcuts; other multi-touch APIs are mostly placeholders
+
+Recommended guidance:
+
+- if you need real Android multi-finger accessibility behavior, use these APIs on Android
+- if you need workspace switching on desktop, use `threeFingerSwipe()` or the explicit workspace APIs
+- do not rely on `pinch`, `zoom`, or `twoFingerTap` as true hardware multi-touch outside Android
+
+Examples:
 
 ```dart
-// Tap/Click
-await commander.tap(500, 1000);
-await commander.doubleTap(500, 1000);
-await commander.longPress(500, 1000, duration: 1000);
-
-// Swipe/Drag
-await commander.swipe(100, 500, 100, 100);
-await commander.swipeUp(distance: 500);
-await commander.swipeDown(distance: 500);
-await commander.swipeLeft(distance: 500);
-await commander.swipeRight(distance: 500);
-
-// Scroll (slower, more controlled)
-await commander.scrollUp(distance: 500, duration: 500);
-
-// Fling (fast swipe)
-await commander.fling(100, 1000, 100, 200);
-
-// Drag and drop
-await commander.dragAndDrop(100, 500, 400, 500);
-```
-
-## Multi-Touch Gestures
-
-```dart
-// Pinch and zoom (Android primarily)
-await commander.pinch(500, 1000, distance: 200);
-await commander.zoom(500, 1000, distance: 200);
-
-// Two-finger gestures
+await commander.pinch(500, 900, distance: 200);
+await commander.zoom(500, 900, distance: 200);
 await commander.twoFingerSwipe(100, 500, 100, 100);
 await commander.twoFingerTap(500, 1000);
 
-// Multi-finger swipes (Android 8+)
 await commander.threeFingerSwipe(direction: 'up');
+await commander.threeFingerSwipe(direction: 'left');
+await commander.threeFingerSwipe(direction: 'right');
 await commander.fourFingerSwipe(direction: 'down');
 ```
 
-## Navigation Keys
+---
+
+## Navigation and Keyboard APIs
+
+## Navigation actions
+
+### `pressBack()`
+
+Meaning by platform:
+
+- Android: global Back action
+- macOS: `Command + [`
+- Linux: `Alt + Left`
+- Windows: browser back virtual key
+
+### `pressHome()`
+
+Meaning by platform:
+
+- Android: global Home action
+- Linux: Super / launcher
+- Windows: Start menu
+- macOS: unsupported
+
+### `pressRecents()`
+
+Meaning by platform:
+
+- Android: recents overview
+- macOS: `Command + Tab`
+- Linux: `Alt + Tab`
+- Windows: `Win + Tab`
+
+### `pressNotifications()`
+
+Meaning by platform:
+
+- Android: notification shade
+- Windows: `Win + N`
+- macOS: unsupported
+- Linux: unsupported as a generic shell action
+
+### `pressQuickSettings()`
+
+Meaning by platform:
+
+- Android: quick settings panel
+- Windows: `Win + A`
+- macOS: opens Control Center through UI scripting
+- Linux: unsupported as a generic shell action
+
+### `pressPowerDialog()`
+
+Meaning by platform:
+
+- Android: system power dialog
+- desktop: intentionally unsupported on macOS/Linux, and unsupported on Windows for safety
+
+## Keyboard actions
+
+### `pressEnter()`
+### `pressTab()`
+### `pressEscape()`
+### `pressDelete()`
+
+These are straightforward key injection helpers.
+
+Use them for:
+
+- dialog confirmation / dismissal
+- focus traversal
+- deleting text or focused items
+- simple keyboard-driven UI flows
+
+## Media and workspace actions
+
+### `pressVolumeUp()` / `pressVolumeDown()`
+
+Meaning by platform:
+
+- Android: volume key events
+- macOS: media key events
+- Windows: volume virtual key events
+- Linux: XF86 audio keys
+
+These may still depend on shell or device policy behavior.
+
+### `pressBrightnessUp()` / `pressBrightnessDown()`
+
+Desktop-only helpers.
+
+Meaning by platform:
+
+- macOS: media brightness keys
+- Windows: monitor brightness APIs when supported
+- Linux: XF86 brightness keys
+- Android: unsupported through this API
+
+### `showWorkspaces()`
+### `switchWorkspaceLeft()`
+### `switchWorkspaceRight()`
+
+Desktop-only helpers.
+
+Meaning by platform:
+
+- macOS: Mission Control / control-arrow style workspace shortcuts via `System Events`
+- Windows: Task View or `Ctrl + Win + Left/Right`
+- Linux: Super or `Ctrl + Alt + Left/Right` depending on the action
+
+Use these when you want a clearer intent than `threeFingerSwipe()`.
+
+Examples:
 
 ```dart
-// System navigation
-await commander.pressBack();
-await commander.pressHome();
-await commander.pressRecents();
-
-// System UI
-await commander.pressNotifications();
-await commander.pressQuickSettings();
-await commander.pressPowerDialog();
-
-// Volume controls
-await commander.pressVolumeUp();
-await commander.pressVolumeDown();
+await commander.showWorkspaces();
+await commander.switchWorkspaceLeft();
+await commander.switchWorkspaceRight();
 ```
 
-## Text Input
+---
+
+## Text Input APIs
+
+### `inputText(text)`
+
+Injects text characters into the currently focused field.
+
+Expectations:
+
+- target field should already be focused
+- special characters may behave differently across platforms depending on input method and keyboard layout
+- desktop implementations simulate keyboard text entry rather than clipboard paste
+
+### `pasteText()`
+
+Uses the current platform paste shortcut:
+
+- macOS: `Command + V`
+- Windows/Linux: `Ctrl + V`
+- Android: platform key-event based action
+
+Requires the clipboard to already contain the desired text and the target field to be focused.
+
+### `clearText()`
+
+Clears the focused field using a select-all + delete style flow where applicable.
+
+Typical behavior:
+
+- macOS: `Command + A`, then delete
+- Windows/Linux: `Ctrl + A`, then backspace/delete style behavior
+
+Example:
 
 ```dart
-// Input text
-await commander.inputText('Hello, World!');
-
-// Paste from clipboard
+await commander.inputText('Hello from Commander');
 await commander.pasteText();
-
-// Clear focused text field
 await commander.clearText();
 ```
 
-## Node Interaction (Android Only)
+---
+
+## Android Accessibility Node APIs
+
+These APIs are Android-only. On other platforms they return neutral values such as `null` or empty lists.
+
+### `getRootInActiveWindow()`
+
+Returns the root accessibility node for the active window.
+
+Use when:
+
+- exploring current UI structure
+- debugging node hierarchy
+- building custom Android automation logic
+
+### `clickNodeById(id)`
+### `clickNodeByText(text)`
+
+Convenience actions that ask the Android accessibility layer to locate and activate a node.
+
+### `findNodesByText(text)`
+### `findNodesById(id)`
+
+Return matching nodes so you can inspect them before acting.
+
+Example:
 
 ```dart
-// Get accessibility tree
-final rootNode = await commander.getRootInActiveWindow();
+final root = await commander.getRootInActiveWindow();
+print(root?.className);
 
-// Click by ID or text
-await commander.clickNodeById('com.example.app:id/button');
-await commander.clickNodeByText('Sign In');
+await commander.clickNodeByText('Sign in');
 
-// Find nodes
-final nodes = await commander.findNodesByText('Settings');
+final nodes = await commander.findNodesById('com.example:id/login');
 for (final node in nodes) {
-    print('Found: ${node.text} at ${node.bounds}');
+  print(node.text);
 }
 ```
 
-## Handling Results
+Where these may fail:
 
-```dart
-final result = await commander.tap(500, 1000);
-
-switch (result) {
-    case GestureResult.success:
-        print('Success');
-        break;
-    case GestureResult.serviceNotRunning:
-        print('Service not running (Android)');
-        break;
-    case GestureResult.permissionNotGranted:
-        print('Permission not granted');
-        break;
-    case GestureResult.platformNotSupported:
-        print('Not supported on this platform');
-        break;
-    case GestureResult.unknownError:
-        print('Unknown error');
-        break;
-    case GestureResult.cancelled:
-        print('Cancelled');
-        break;
-}
-```
+- the app UI changed
+- target text is localized differently
+- the app is not exposing useful accessibility metadata
 
 ---
 
-# API Reference
+## Full API Reference
 
-## Commander Class
+## Commander instance and state
 
-| Property/Method | Description | Returns |
-|----------------|-------------|---------|
-| `instance` | Singleton instance | `Commander` |
-| `isSupported` | Check platform support | `bool` |
-| `isMacOS` | Running on macOS | `bool` |
-| `isWindows` | Running on Windows | `bool` |
-| `isLinux` | Running on Linux | `bool` |
-| `isDesktop` | Running on desktop | `bool` |
-| `isPermissionGranted()` | Check permission | `Future<bool>` |
-| `isServiceRunning()` | Check if service active | `Future<bool>` |
-| `requestPermission()` | Request permission | `Future<bool>` |
-| `openAccessibilitySettings()` | Open settings | `Future<bool>` |
-| `getScreenSize()` | Get screen dimensions | `Future<ScreenInfo?>` |
-| `setConnectionCallback()` | Set connection listener | `void` |
-| `connectionStream` | Stream of connection events | `Stream<bool>` |
-| `dispose()` | Release resources | `void` |
+| API | Return type | What it means |
+|-----|-------------|---------------|
+| `Commander.instance` | `Commander` | Singleton entry point |
+| `isSupported` | `bool` | True on Android, macOS, Windows, Linux |
+| `isAndroid` | `bool` | Convenience platform check |
+| `isMacOS` | `bool` | Convenience platform check |
+| `isWindows` | `bool` | Convenience platform check |
+| `isLinux` | `bool` | Convenience platform check |
+| `isDesktop` | `bool` | True on macOS, Windows, Linux |
+| `connectionStream` | `Stream<bool>` | Broadcast connection/service availability stream, not per-action feedback |
+| `setConnectionCallback()` | `void` | Convenience listener for connection/service availability, not action completion |
+| `dispose()` | `void` | Cancel internal stream subscription |
 
-## Gesture Methods
+## Permission and service APIs
 
-All gesture methods return `Future<GestureResult>`.
+| API | Return type | Notes |
+|-----|-------------|-------|
+| `isPermissionGranted()` | `Future<bool>` | Checks current permission/readiness |
+| `requestPermission()` | `Future<bool>` | Opens settings if needed |
+| `openAccessibilitySettings()` | `Future<bool>` | Opens OS accessibility/settings flow |
+| `isServiceRunning()` | `Future<bool>` | Most meaningful on Android |
 
-| Method | Parameters |
-|--------|------------|
-| `tap(x, y, duration)` | Coordinates, optional duration |
-| `doubleTap(x, y, delay)` | Coordinates, optional delay |
-| `longPress(x, y, duration)` | Coordinates, optional duration |
-| `swipe(startX, startY, endX, endY, duration)` | Start/end coordinates |
-| `swipeUp/down/left/right(distance, duration)` | Optional distance/duration |
-| `scroll(...)` | Same as swipe, longer duration |
-| `fling(...)` | Same as swipe, shorter duration |
-| `pinch(centerX, centerY, distance, duration)` | Center point, distance |
-| `zoom(centerX, centerY, distance, duration)` | Center point, distance |
-| `twoFingerSwipe(...)` | Start/end + spacing |
-| `twoFingerTap(x, y, spacing, duration)` | Coordinates + spacing |
-| `threeFingerSwipe(direction, ...)` | Direction (up/down) |
-| `fourFingerSwipe(direction, ...)` | Direction (up/down) |
-| `drag(startX, startY, endX, endY, duration)` | Start/end coordinates |
-| `dragAndDrop(...)` | With hold duration |
+## Screen and node APIs
 
-## Navigation Methods
+| API | Return type | Notes |
+|-----|-------------|-------|
+| `getScreenSize()` | `Future<ScreenInfo?>` | Width, height, density information |
+| `getRootInActiveWindow()` | `Future<AccessibilityNodeInfo?>` | Android only |
+| `clickNodeById()` | `Future<GestureResult>` | Android only |
+| `clickNodeByText()` | `Future<GestureResult>` | Android only |
+| `findNodesByText()` | `Future<List<AccessibilityNodeInfo>>` | Android only |
+| `findNodesById()` | `Future<List<AccessibilityNodeInfo>>` | Android only |
 
-| Method | Description |
-|--------|-------------|
-| `pressBack()` | Back navigation |
-| `pressHome()` | Home screen |
-| `pressRecents()` | Task switcher |
-| `pressNotifications()` | Notification panel |
-| `pressQuickSettings()` | Quick settings |
-| `pressPowerDialog()` | Power menu |
-| `pressEnter()` | Enter key |
-| `pressTab()` | Tab key |
-| `pressEscape()` | Escape key |
-| `pressDelete()` | Delete/Backspace |
+## Gesture APIs
+
+| API | Notes |
+|-----|-------|
+| `tap(x, y, duration)` | Single pointer press |
+| `doubleTap(x, y, delay)` | Two taps in sequence |
+| `longPress(x, y, duration)` | Hold before release |
+| `swipe(startX, startY, endX, endY, duration)` | Drag-like motion |
+| `swipeUp/down/left/right(...)` | Directional helpers |
+| `scroll(startX, startY, endX, endY, duration)` | Scroll intent; desktop uses wheel-style events |
+| `scrollUp/down/left/right(...)` | Directional scroll helpers |
+| `fling(...)` | Fast swipe |
+| `drag(...)` | Explicit drag |
+| `dragAndDrop(...)` | Drag and release |
+| `pinch(...)` | Best on Android |
+| `zoom(...)` | Best on Android |
+| `twoFingerSwipe(...)` | Best on Android |
+| `twoFingerTap(...)` | Best on Android |
+| `threeFingerSwipe(direction, ...)` | Android multi-finger or desktop workspace mapping |
+| `fourFingerSwipe(direction, ...)` | Mostly useful on Android |
+
+## Navigation, key, media, and workspace APIs
+
+| API | Notes |
+|-----|-------|
+| `pressBack()` | Platform-specific back behavior |
+| `pressHome()` | Home/launcher behavior where supported |
+| `pressRecents()` | Task/app switcher |
+| `pressNotifications()` | Notification panel / center where supported |
+| `pressQuickSettings()` | Quick settings / Control Center where supported |
+| `pressPowerDialog()` | Android-only in practice |
+| `pressEnter()` | Enter/Return |
+| `pressTab()` | Tab |
+| `pressEscape()` | Escape |
+| `pressDelete()` | Delete/backspace style behavior |
 | `pressVolumeUp()` | Volume up |
 | `pressVolumeDown()` | Volume down |
+| `pressBrightnessUp()` | Desktop-only brightness up |
+| `pressBrightnessDown()` | Desktop-only brightness down |
+| `showWorkspaces()` | Desktop workspace/task overview |
+| `switchWorkspaceLeft()` | Desktop workspace left |
+| `switchWorkspaceRight()` | Desktop workspace right |
+
+## Text APIs
+
+| API | Notes |
+|-----|-------|
+| `inputText(text)` | Injects text into focused field |
+| `pasteText()` | Uses platform paste shortcut |
+| `clearText()` | Uses select-all + delete style behavior |
 
 ---
 
-# Security & Privacy
+## Recipes
 
-## Android
+## Focus a field and type
 
-Accessibility services are powerful. Please note:
-- **User Consent Required**: Users must explicitly enable the service
-- **Transparent Purpose**: Clearly explain why your app needs accessibility access
-- **Data Handling**: The service can access UI content - handle responsibly
-- **Google Play Policy**: Apps using accessibility services must comply with Google Play policies
+```dart
+await commander.tap(400, 320);
+await commander.clearText();
+await commander.inputText('admin@example.com');
+```
 
-## macOS
+## Scroll a desktop list
 
-- **Accessibility Permission Required**: Apps must be granted Accessibility access
-- **App Store Restrictions**: Remote control apps may face App Store review challenges
-- **Sandbox Limitations**: Sandbox restrictions may prevent input injection
+```dart
+await commander.scrollUp(distance: 500, duration: 400);
+await commander.scrollDown(distance: 300, duration: 300);
+```
 
-## Windows
+## Open desktop workspace overview
 
-- **UAC Limitations**: Cannot inject input to elevated apps without running elevated
-- **Secure Desktop**: Input injection blocked on secure desktop screens
+```dart
+await commander.showWorkspaces();
+```
 
-## Linux
+## Switch workspaces
 
-- **X11 Only**: Currently supports X11/XWayland only
-- **Session Scope**: Input injection limited to the user's own session
+```dart
+await commander.switchWorkspaceLeft();
+await commander.switchWorkspaceRight();
+```
+
+## Use three-finger desktop mapping
+
+```dart
+await commander.threeFingerSwipe(direction: 'up');
+await commander.threeFingerSwipe(direction: 'left');
+await commander.threeFingerSwipe(direction: 'right');
+```
+
+## Handle results defensively
+
+```dart
+final result = await commander.pressQuickSettings();
+
+switch (result) {
+  case GestureResult.success:
+    print('Opened successfully');
+    break;
+  case GestureResult.platformNotSupported:
+    print('This platform does not support the action');
+    break;
+  default:
+    print('Action failed: $result');
+}
+```
 
 ---
 
-# Example App
+## Example App
 
-See the `example/` directory for a complete test application.
+The `example/` app is designed as a guided API tour rather than a minimal sample.
+
+Run it:
 
 ```bash
 cd example
 flutter run
 ```
+
+The example includes:
+
+- permission and readiness checks
+- screen info and coordinate presets
+- gesture, swipe, drag, and scroll demos
+- desktop wheel/touchpad-style scroll demos
+- Android multi-touch demos
+- desktop workspace switching demos
+- navigation and keyboard recipes
+- text entry demos
+- Android node tree inspection demos
+
+This app is the best place to understand how the current platform actually maps Commander methods.
+
+---
+
+## Security and Privacy
+
+Commander is powerful. Treat it like an automation and accessibility capability, not a normal widget library.
+
+### Android
+
+- explain clearly why accessibility access is needed
+- avoid collecting or storing accessibility content unnecessarily
+- follow Play policy requirements
+
+### macOS
+
+- accessibility/input control has significant privacy implications
+- some App Store review contexts may be sensitive to automation features
+- UI scripting depends on Accessibility trust and visible shell elements
+
+### Windows
+
+- elevated or secure desktop surfaces cannot be controlled normally
+- shell shortcuts may have focus-dependent behavior
+
+### Linux
+
+- X11 automation can control the current user session
+- behavior depends heavily on desktop environment and X11 availability
+
+---
+
+## Choosing the Right API
+
+Use:
+
+- `swipe()` when you want drag-like motion
+- `scroll()` when you want list or wheel-style scrolling
+- `threeFingerSwipe()` when you want platform-specific overview/workspace behavior
+- `showWorkspaces()` or `switchWorkspaceLeft/Right()` when you want explicit desktop workspace intent
+- node APIs only on Android
+- `inputText()` when you want direct typing, `pasteText()` when clipboard content already exists
+
+Avoid:
+
+- assuming every desktop shell feature is generic across macOS, Windows, and Linux
+- assuming desktop multi-touch APIs are real hardware-level touchpad gestures
+- treating `success` as proof that the target app definitely changed state
 
 ---
 

@@ -7,7 +7,7 @@ import 'commander_platform_interface.dart';
 class MethodChannelCommander extends CommanderPlatform {
   /// The method channel used to interact with the native platform.
   @visibleForTesting
-  final methodChannel = const MethodChannel('commander');
+  final methodChannel = const MethodChannel('com.anomaly.commander');
 
   @override
   Future<String?> getPlatformVersion() async {

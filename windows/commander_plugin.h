@@ -34,7 +34,9 @@ class CommanderPlugin : public flutter::Plugin {
   void Swipe(int startX, int startY, int endX, int endY, int duration);
   void Scroll(int x, int y, int amount, const std::string& direction);
   void PressKey(int key, bool extended);
+  void PressKeyChord(const std::vector<int>& modifiers, int key, bool extended);
   void InputText(const std::string& text);
+  bool AdjustBrightness(int delta);
   flutter::EncodableValue GetScreenSize();
   int ScaleX(int x);
   int ScaleY(int y);
