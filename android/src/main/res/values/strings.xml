@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="commander_accessibility_service_description">
+        Commander Accessibility Service enables remote control and automation of your device.
+        
+        This service allows apps to:
+        • Simulate touch gestures (tap, swipe, pinch, zoom, scroll)
+        • Perform navigation actions (back, home, recents)
+        • Input text into focused fields
+        • Find and interact with UI elements
+        
+        This service requires explicit user consent and can be disabled at any time in Settings > Accessibility.
+    </string>
+</resources>

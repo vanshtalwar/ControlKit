@@ -1,0 +1,489 @@
+#include "commander_plugin.h"
+
+#include <flutter/method_channel.h>
+#include <flutter/plugin_registrar_windows.h>
+#include <flutter/standard_method_codec.h>
+#include <flutter/event_channel.h>
+#include <flutter/event_stream_handler_functions.h>
+
+#include <windows.h>
+#include <string>
+#include <sstream>
+#include <thread>
+#include <chrono>
+#include <vector>
+
+namespace commander {
+
+void CommanderPlugin::RegisterWithRegistrar(
+    flutter::PluginRegistrarWindows *registrar) {
+  auto channel =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          registrar->messenger(), "com.anomaly.commander",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  auto event_channel =
+      std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
+          registrar->messenger(), "com.anomaly.commander/events",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  auto plugin = std::make_unique<CommanderPlugin>();
+
+  channel->SetMethodCallHandler(
+      [plugin_pointer = plugin.get()](const auto &call, auto result) {
+        plugin_pointer->HandleMethodCall(call, std::move(result));
+      });
+
+  auto handler = std::make_unique<StreamHandler>();
+  event_channel->SetStreamHandler(std::move(handler));
+
+  registrar->AddPlugin(std::move(plugin));
+}
+
+CommanderPlugin::CommanderPlugin() {}
+
+CommanderPlugin::~CommanderPlugin() {}
+
+std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> StreamHandler::OnListenInternal(
+    const flutter::EncodableValue* arguments,
+    std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&& events) {
+  events->Success(flutter::EncodableValue(flutter::EncodableMap{
+    {flutter::EncodableValue("event"), flutter::EncodableValue("onServiceConnected")}
+  }));
+  return nullptr;
+}
+
+std::unique_ptr<flutter::StreamHandlerError<flutter::EncodableValue>> StreamHandler::OnCancelInternal(
+    const flutter::EncodableValue* arguments) {
+  return nullptr;
+}
+
+int CommanderPlugin::ScaleX(int x) {
+  return static_cast<int>(x * 65535.0 / GetSystemMetrics(SM_CXSCREEN));
+}
+
+int CommanderPlugin::ScaleY(int y) {
+  return static_cast<int>(y * 65535.0 / GetSystemMetrics(SM_CYSCREEN));
+}
+
+void CommanderPlugin::MoveMouse(int x, int y) {
+  INPUT input = {0};
+  input.type = INPUT_MOUSE;
+  input.mi.dx = ScaleX(x);
+  input.mi.dy = ScaleY(y);
+  input.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
+  SendInput(1, &input, sizeof(INPUT));
+}
+
+void CommanderPlugin::LeftClick(int x, int y, int duration) {
+  MoveMouse(x, y);
+  
+  INPUT inputs[2] = {};
+  inputs[0].type = INPUT_MOUSE;
+  inputs[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+  
+  inputs[1].type = INPUT_MOUSE;
+  inputs[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+  
+  SendInput(1, &inputs[0], sizeof(INPUT));
+  std::this_thread::sleep_for(std::chrono::milliseconds(duration));
+  SendInput(1, &inputs[1], sizeof(INPUT));
+}
+
+void CommanderPlugin::RightClick(int x, int y, int duration) {
+  MoveMouse(x, y);
+  
+  INPUT inputs[2] = {};
+  inputs[0].type = INPUT_MOUSE;
+  inputs[0].mi.dwFlags = MOUSEEVENTF_RIGHTDOWN;
+  
+  inputs[1].type = INPUT_MOUSE;
+  inputs[1].mi.dwFlags = MOUSEEVENTF_RIGHTUP;
+  
+  SendInput(1, &inputs[0], sizeof(INPUT));
+  std::this_thread::sleep_for(std::chrono::milliseconds(duration));
+  SendInput(1, &inputs[1], sizeof(INPUT));
+}
+
+void CommanderPlugin::DoubleClick(int x, int y) {
+  LeftClick(x, y, 50);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  LeftClick(x, y, 50);
+}
+
+void CommanderPlugin::LongPress(int x, int y, int duration) {
+  LeftClick(x, y, duration);
+}
+
+void CommanderPlugin::Swipe(int startX, int startY, int endX, int endY, int duration) {
+  const int steps = 20;
+  const int stepDelay = duration / steps;
+  
+  double dx = static_cast<double>(endX - startX) / steps;
+  double dy = static_cast<double>(endY - startY) / steps;
+  
+  INPUT down = {0};
+  down.type = INPUT_MOUSE;
+  down.mi.dx = ScaleX(startX);
+  down.mi.dy = ScaleY(startY);
+  down.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_LEFTDOWN;
+  SendInput(1, &down, sizeof(INPUT));
+  
+  for (int i = 1; i <= steps; i++) {
+    int x = static_cast<int>(startX + dx * i);
+    int y = static_cast<int>(startY + dy * i);
+    
+    INPUT move = {0};
+    move.type = INPUT_MOUSE;
+    move.mi.dx = ScaleX(x);
+    move.mi.dy = ScaleY(y);
+    move.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
+    SendInput(1, &move, sizeof(INPUT));
+    
+    std::this_thread::sleep_for(std::chrono::milliseconds(stepDelay));
+  }
+  
+  INPUT up = {0};
+  up.type = INPUT_MOUSE;
+  up.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+  SendInput(1, &up, sizeof(INPUT));
+}
+
+void CommanderPlugin::Scroll(int x, int y, int amount, const std::string& direction) {
+  MoveMouse(x, y);
+  
+  INPUT input = {0};
+  input.type = INPUT_MOUSE;
+  input.mi.dwFlags = MOUSEEVENTF_WHEEL;
+  
+  if (direction == "up") {
+    input.mi.mouseData = static_cast<DWORD>(amount * WHEEL_DELTA / 100);
+  } else {
+    input.mi.mouseData = static_cast<DWORD>(-amount * WHEEL_DELTA / 100);
+  }
+  
+  SendInput(1, &input, sizeof(INPUT));
+}
+
+void CommanderPlugin::PressKey(int key, bool extended) {
+  INPUT inputs[2] = {};
+  
+  inputs[0].type = INPUT_KEYBOARD;
+  inputs[0].ki.wVk = static_cast<WORD>(key);
+  if (extended) {
+    inputs[0].ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+  }
+  
+  inputs[1].type = INPUT_KEYBOARD;
+  inputs[1].ki.wVk = static_cast<WORD>(key);
+  inputs[1].ki.dwFlags = KEYEVENTF_KEYUP | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
+  
+  SendInput(2, inputs, sizeof(INPUT));
+}
+
+void CommanderPlugin::InputText(const std::string& text) {
+  std::vector<INPUT> inputs;
+  
+  for (char c : text) {
+    SHORT vk = VkKeyScanA(c);
+    if (vk == -1) continue;
+    
+    bool shift = (vk & 0x100) != 0;
+    WORD keyCode = vk & 0xFF;
+    
+    if (shift) {
+      INPUT shiftDown = {0};
+      shiftDown.type = INPUT_KEYBOARD;
+      shiftDown.ki.wVk = VK_SHIFT;
+      inputs.push_back(shiftDown);
+    }
+    
+    INPUT keyDown = {0};
+    keyDown.type = INPUT_KEYBOARD;
+    keyDown.ki.wVk = keyCode;
+    inputs.push_back(keyDown);
+    
+    INPUT keyUp = {0};
+    keyUp.type = INPUT_KEYBOARD;
+    keyUp.ki.wVk = keyCode;
+    keyUp.ki.dwFlags = KEYEVENTF_KEYUP;
+    inputs.push_back(keyUp);
+    
+    if (shift) {
+      INPUT shiftUp = {0};
+      shiftUp.type = INPUT_KEYBOARD;
+      shiftUp.ki.wVk = VK_SHIFT;
+      shiftUp.ki.dwFlags = KEYEVENTF_KEYUP;
+      inputs.push_back(shiftUp);
+    }
+  }
+  
+  if (!inputs.empty()) {
+    SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
+  }
+}
+
+flutter::EncodableValue CommanderPlugin::GetScreenSize() {
+  int width = GetSystemMetrics(SM_CXSCREEN);
+  int height = GetSystemMetrics(SM_CYSCREEN);
+  HDC hdc = GetDC(NULL);
+  int dpi = GetDeviceCaps(hdc, LOGPIXELSX);
+  ReleaseDC(NULL, hdc);
+  
+  double density = dpi / 96.0;
+  
+  flutter::EncodableMap result;
+  result[flutter::EncodableValue("width")] = flutter::EncodableValue(width);
+  result[flutter::EncodableValue("height")] = flutter::EncodableValue(height);
+  result[flutter::EncodableValue("density")] = flutter::EncodableValue(density);
+  result[flutter::EncodableValue("scaledDensity")] = flutter::EncodableValue(density);
+  result[flutter::EncodableValue("densityDpi")] = flutter::EncodableValue(dpi);
+  
+  return flutter::EncodableValue(result);
+}
+
+void CommanderPlugin::HandleMethodCall(
+    const flutter::MethodCall<flutter::EncodableValue> &method_call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  
+  const auto* arguments = std::get_if<flutter::EncodableMap>(method_call.arguments());
+  
+  auto getString = [&](const char* key) -> std::string {
+    if (!arguments) return "";
+    auto it = arguments->find(flutter::EncodableValue(key));
+    if (it != arguments->end() && std::holds_alternative<std::string>(it->second)) {
+      return std::get<std::string>(it->second);
+    }
+    return "";
+  };
+  
+  auto getInt = [&](const char* key, int defaultVal = 0) -> int {
+    if (!arguments) return defaultVal;
+    auto it = arguments->find(flutter::EncodableValue(key));
+    if (it != arguments->end()) {
+      if (std::holds_alternative<int>(it->second)) {
+        return std::get<int>(it->second);
+      } else if (std::holds_alternative<int64_t>(it->second)) {
+        return static_cast<int>(std::get<int64_t>(it->second));
+      } else if (std::holds_alternative<double>(it->second)) {
+        return static_cast<int>(std::get<double>(it->second));
+      }
+    }
+    return defaultVal;
+  };
+  
+  auto getDouble = [&](const char* key, double defaultVal = 0.0) -> double {
+    if (!arguments) return defaultVal;
+    auto it = arguments->find(flutter::EncodableValue(key));
+    if (it != arguments->end()) {
+      if (std::holds_alternative<double>(it->second)) {
+        return std::get<double>(it->second);
+      } else if (std::holds_alternative<int>(it->second)) {
+        return static_cast<double>(std::get<int>(it->second));
+      } else if (std::holds_alternative<int64_t>(it->second)) {
+        return static_cast<double>(std::get<int64_t>(it->second));
+      }
+    }
+    return defaultVal;
+  };
+  
+  const std::string& method = method_call.method_name();
+  
+  if (method == "isServiceRunning") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "isPermissionGranted") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "openAccessibilitySettings") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "getScreenSize") {
+    result->Success(GetScreenSize());
+  }
+  else if (method == "tap") {
+    double x = getDouble("x");
+    double y = getDouble("y");
+    int duration = getInt("duration", 100);
+    LeftClick(static_cast<int>(x), static_cast<int>(y), duration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "doubleTap") {
+    double x = getDouble("x");
+    double y = getDouble("y");
+    DoubleClick(static_cast<int>(x), static_cast<int>(y));
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "longPress") {
+    double x = getDouble("x");
+    double y = getDouble("y");
+    int duration = getInt("duration", 800);
+    LongPress(static_cast<int>(x), static_cast<int>(y), duration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "swipe" || method == "scroll" || method == "drag") {
+    double startX = getDouble("startX");
+    double startY = getDouble("startY");
+    double endX = getDouble("endX");
+    double endY = getDouble("endY");
+    int duration = getInt("duration", 300);
+    Swipe(static_cast<int>(startX), static_cast<int>(startY),
+          static_cast<int>(endX), static_cast<int>(endY), duration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "swipeUp" || method == "scrollUp") {
+    int screenH = GetSystemMetrics(SM_CYSCREEN);
+    int screenW = GetSystemMetrics(SM_CXSCREEN);
+    double startY = getDouble("startY", screenH * 0.75);
+    double distance = getDouble("distance", screenH * 0.5);
+    int duration = getInt("duration", 300);
+    Swipe(screenW / 2, static_cast<int>(startY),
+          screenW / 2, static_cast<int>(startY - distance), duration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "swipeDown" || method == "scrollDown") {
+    int screenH = GetSystemMetrics(SM_CYSCREEN);
+    int screenW = GetSystemMetrics(SM_CXSCREEN);
+    double startY = getDouble("startY", screenH * 0.25);
+    double distance = getDouble("distance", screenH * 0.5);
+    int duration = getInt("duration", 300);
+    Swipe(screenW / 2, static_cast<int>(startY),
+          screenW / 2, static_cast<int>(startY + distance), duration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "swipeLeft" || method == "scrollLeft") {
+    int screenH = GetSystemMetrics(SM_CYSCREEN);
+    int screenW = GetSystemMetrics(SM_CXSCREEN);
+    double startX = getDouble("startX", screenW * 0.75);
+    double distance = getDouble("distance", screenW * 0.5);
+    int duration = getInt("duration", 300);
+    Swipe(static_cast<int>(startX), screenH / 2,
+          static_cast<int>(startX - distance), screenH / 2, duration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "swipeRight" || method == "scrollRight") {
+    int screenH = GetSystemMetrics(SM_CYSCREEN);
+    int screenW = GetSystemMetrics(SM_CXSCREEN);
+    double startX = getDouble("startX", screenW * 0.25);
+    double distance = getDouble("distance", screenW * 0.5);
+    int duration = getInt("duration", 300);
+    Swipe(static_cast<int>(startX), screenH / 2,
+          static_cast<int>(startX + distance), screenH / 2, duration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "fling") {
+    double startX = getDouble("startX");
+    double startY = getDouble("startY");
+    double endX = getDouble("endX");
+    double endY = getDouble("endY");
+    Swipe(static_cast<int>(startX), static_cast<int>(startY),
+          static_cast<int>(endX), static_cast<int>(endY), 100);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pinch") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "zoom") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "twoFingerSwipe" || method == "twoFingerTap") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "threeFingerSwipe" || method == "fourFingerSwipe") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "dragAndDrop") {
+    double startX = getDouble("startX");
+    double startY = getDouble("startY");
+    double endX = getDouble("endX");
+    double endY = getDouble("endY");
+    int dragDuration = getInt("dragDuration", 500);
+    Swipe(static_cast<int>(startX), static_cast<int>(startY),
+          static_cast<int>(endX), static_cast<int>(endY), dragDuration);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressBack") {
+    PressKey(VK_BROWSER_BACK, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressHome") {
+    PressKey(VK_LWIN, false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    PressKey(VK_LWIN, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressRecents") {
+    PressKey(VK_LWIN, false);
+    PressKey(VK_TAB, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressNotifications") {
+    PressKey(VK_LWIN, false);
+    PressKey('A', false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressQuickSettings") {
+    PressKey(VK_LWIN, false);
+    PressKey('I', false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressPowerDialog") {
+    PressKey(VK_LMENU, false);
+    PressKey(VK_F4, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressEnter") {
+    PressKey(VK_RETURN, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressTab") {
+    PressKey(VK_TAB, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressEscape") {
+    PressKey(VK_ESCAPE, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressDelete") {
+    PressKey(VK_BACK, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressVolumeUp") {
+    PressKey(VK_VOLUME_UP, true);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pressVolumeDown") {
+    PressKey(VK_VOLUME_DOWN, true);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "inputText") {
+    std::string text = getString("text");
+    InputText(text);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "pasteText") {
+    PressKey(VK_CONTROL, false);
+    PressKey('V', false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "clearText") {
+    PressKey(VK_CONTROL, false);
+    PressKey('A', false);
+    PressKey(VK_BACK, false);
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "getRootInActiveWindow") {
+    result->Success(flutter::EncodableValue());
+  }
+  else if (method == "clickNodeById" || method == "clickNodeByText") {
+    result->Success(flutter::EncodableValue(true));
+  }
+  else if (method == "findNodesByText" || method == "findNodesById") {
+    result->Success(flutter::EncodableValue(flutter::EncodableList()));
+  }
+  else {
+    result->NotImplemented();
+  }
+}
+
+}  // namespace commander

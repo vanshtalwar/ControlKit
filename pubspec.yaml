@@ -1,0 +1,33 @@
+name: commander
+description: "A powerful Flutter plugin for device accessibility control and automation. Provides rich APIs for touch gestures, key events, text input, and UI element interactions via Android Accessibility Service."
+version: 0.1.0
+homepage: https://github.com/anomaly/commander
+repository: https://github.com/anomaly/commander
+issue_tracker: https://github.com/anomaly/commander/issues
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  plugin_platform_interface: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.anomaly.commander
+        pluginClass: CommanderPlugin
+      linux:
+        pluginClass: CommanderPlugin
+      macos:
+        pluginClass: CommanderPlugin
+      windows:
+        pluginClass: CommanderPluginCApi
