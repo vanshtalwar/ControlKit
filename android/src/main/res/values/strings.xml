@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="controlkit_accessibility_service_label">ControlKit Accessibility Service</string>
     <string name="controlkit_accessibility_service_description">
         ControlKit Accessibility Service enables remote control and automation of your device.
         

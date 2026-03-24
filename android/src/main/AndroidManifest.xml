@@ -7,7 +7,7 @@
     <application>
         <service
             android:name=".ControlKitAccessibilityService"
-            android:label="@string/controlkit_accessibility_service_description"
+            android:label="@string/controlkit_accessibility_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>

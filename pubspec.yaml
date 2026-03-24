@@ -1,6 +1,6 @@
 name: controlkit
 description: "ControlKit is a Flutter plugin for device accessibility control and automation. It provides APIs for gestures, key events, text input, workspace controls, and Android accessibility interaction."
-version: 0.1.0
+version: 0.2.0
 homepage: https://github.com/januscaler/commander
 repository: https://github.com/januscaler/commander
 issue_tracker: https://github.com/januscaler/commander/issues

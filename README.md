@@ -233,6 +233,23 @@ if (!await controlkit.isPermissionGranted()) {
 </manifest>
 ```
 
+### Overriding the Accessibility strings shown in Settings
+
+The Android Accessibility settings UI displays the service label and description from the plugin's string resources.
+
+If you want those strings to match your app's product name or a more user-friendly explanation, define these resources in your app module and Android resource merging will override the plugin defaults:
+
+```xml
+<resources>
+    <string name="controlkit_accessibility_service_label">My App Accessibility Service</string>
+    <string name="controlkit_accessibility_service_description">
+        Allows My App to automate gestures, navigation, and text input after you enable accessibility access.
+    </string>
+</resources>
+```
+
+Add them to your app's `android/app/src/main/res/values/strings.xml`.
+
 ### Best practices
 
 1. Always check `isPermissionGranted()` before interactive actions.
